@@ -1,0 +1,32 @@
+# Publishing @gdrjs/* on a v* tag (or by hand): npm with provenance, then JSR through OIDC (no token).
+# npm: repository secret NPM_TOKEN (an automation token of a gdrjs member).
+# JSR: every @gdrjs/* package linked to this repository on jsr.io (npm run jsr:meta sets the link).
+name: Publish
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/package-meta.mjs --check
+      - run: node scripts/jsr-config.mjs --check
+      - run: node scripts/pack-check.mjs
+      - run: node scripts/publish-npm.mjs --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: node scripts/jsr-publish.mjs

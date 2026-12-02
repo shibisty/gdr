@@ -1,0 +1,21 @@
+{
+  "unstable": [
+    "sloppy-imports"
+  ],
+  "compilerOptions": {
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext",
+      "deno.ns"
+    ]
+  },
+  "nodeModulesDir": "none",
+  "workspace": [
+    "./packages/all",
+    "./packages/core",
+    "./packages/goldsrc",
+    "./packages/source1",
+    "./packages/source2"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@gdrjs/source1",
+  "version": "0.1.0",
+  "description": "gdr: Source 1 demos (HL2DEMO): CS:GO, CS:S, TF2, HL2",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./csgo": "./src/games/csgo.ts",
+    "./css": "./src/games/css.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/core",
+  "version": "0.1.0",
+  "description": "gdr: core (bit/byte readers, protobuf, snappy, replay model, engine registry)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

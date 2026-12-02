@@ -1,0 +1,50 @@
+{
+  "name": "gdr-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "gdr \u2014 Game Demo Reader: @gdrjs/* packages (core, goldsrc, source1, source2, all)",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-packages.mjs",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p tools/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build",
+    "smoke": "vite-node tools/smoke.ts --",
+    "peek": "vite-node tools/peek.ts --",
+    "meta": "node scripts/package-meta.mjs",
+    "version:set": "node scripts/set-version.mjs",
+    "release:dry": "npm run build && node scripts/package-meta.mjs --check && node scripts/pack-check.mjs && node scripts/publish-npm.mjs --dry-run",
+    "release": "npm run check && node scripts/package-meta.mjs --check && node scripts/pack-check.mjs && node scripts/publish-npm.mjs",
+    "jsr:config": "node scripts/jsr-config.mjs",
+    "jsr:dry": "node scripts/jsr-config.mjs --check && node scripts/jsr-publish.mjs -- --dry-run --allow-dirty",
+    "jsr:publish": "npm run typecheck && npm test && node scripts/jsr-config.mjs --check && node scripts/jsr-publish.mjs",
+    "jsr:meta": "node scripts/jsr-meta.mjs",
+    "publish:all": "npm run release && npm run jsr:publish",
+    "pack:check": "node scripts/pack-check.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "deno": "^2.9.6",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vite-node": "^3.2.4",
+    "vitest": "^3.2.4"
+  },
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gdr.git"
+  },
+  "homepage": "https://github.com/shibisty/gdr#readme",
+  "bugs": {
+    "url": "https://github.com/shibisty/gdr/issues"
+  }
+}

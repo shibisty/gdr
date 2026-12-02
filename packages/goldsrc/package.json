@@ -1,0 +1,69 @@
+{
+  "name": "@gdrjs/goldsrc",
+  "version": "0.1.0",
+  "description": "gdr: GoldSrc demos (HLDEMO): Half-Life, Counter-Strike 1.6",
+  "keywords": [
+    "gdr",
+    "demo",
+    "dem",
+    "replay",
+    "parser",
+    "counter-strike",
+    "cs2",
+    "csgo",
+    "goldsrc",
+    "source-engine",
+    "hltv",
+    "gotv",
+    "hldemo",
+    "cs16",
+    "half-life"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gdr/tree/main/packages/goldsrc#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gdr.git",
+    "directory": "packages/goldsrc"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gdr/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "exports": {
+    ".": {
+      "gdr-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cs16": {
+      "gdr-source": "./src/games/cs16.ts",
+      "types": "./dist/games/cs16.d.ts",
+      "import": "./dist/games/cs16.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gdrjs/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@gdrjs/test-utils": "^0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

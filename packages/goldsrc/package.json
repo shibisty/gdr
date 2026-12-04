@@ -1,6 +1,6 @@
 {
   "name": "@gdrjs/goldsrc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: GoldSrc demos (HLDEMO): Half-Life, Counter-Strike 1.6",
   "keywords": [
     "gdr",
@@ -40,11 +40,6 @@
       "gdr-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./cs16": {
-      "gdr-source": "./src/games/cs16.ts",
-      "types": "./dist/games/cs16.d.ts",
-      "import": "./dist/games/cs16.js"
     }
   },
   "main": "./dist/index.js",
@@ -58,10 +53,11 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gdrjs/core": "^0.1.0"
+    "@gdrjs/core": "^0.2.0"
   },
   "devDependencies": {
-    "@gdrjs/test-utils": "^0.1.0"
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/cs16": "^0.2.0"
   },
   "publishConfig": {
     "access": "public"

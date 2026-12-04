@@ -1,6 +1,6 @@
 // Game events of Counter-Strike on the Source engines (CS:S, CS:GO, CS2 share names and keys).
 
-import { PF, type ReplayBuilder, type TeamId, type Vec3 } from './replay';
+import { PF, type ReplayBuilder, type TeamId, type Vec3 } from '@gdrjs/core';
 import { roundEndReason, weaponName } from './weapons';
 
 export type PlayerResolver = (userid: unknown) => number | undefined;

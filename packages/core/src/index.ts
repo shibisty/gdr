@@ -25,10 +25,10 @@ export { snappyDecompress, snappyUncompressedLength } from './snappy';
 export { bunzip2 } from './bzip2';
 export { unpackDemo, zipEntries, isZip, isGzip, isBzip2, type ArchiveEntry } from './archive';
 export {
-  ReplayBuilder, frameAt, lerpAngle, inventoryAt, grenadeAt, stepIndex, PF, STEP, Team,
+  ReplayBuilder, frameAt, teamNameAt, lerpAngle, inventoryAt, grenadeAt, stepIndex, PF, STEP, Team,
   type Replay, type ReplayGrenade, type ReplayItem, type InventoryChange, type GrenadeKind, type DemoInfo, type EngineId, type ReplayPlayer, type PlayerTrack, type ReplayFrames, type ReplayEvent,
-  type Round, type TeamInfo, type TeamId, type PlayerState, type BuilderOptions, type Vec3,
+  type Round, type TeamInfo, type TeamNameChange, type TeamId, type PlayerState, type BuilderOptions, type Vec3,
 } from './replay';
 export { detectEngine, parseDemo, readDemoInfo, startsWith, Ticker, type DemoEngine, type ParseOptions } from './engine';
-export { weaponName, weaponKind, itemDefName, roundEndReason, type WeaponKind } from './weapons';
-export { csGameEvent, type PlayerResolver } from './cstrike';
+export { readObituary, type Obituary, type ObituaryTable, type NameAt } from './obituary';
+export { bspMapCrc, bspMapCrcs, crc32Update, mapCrcMatches, hasMapId } from './mapcrc';

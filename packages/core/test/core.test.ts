@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  BitReader, PF, STEP, ReplayBuilder, bunzip2, stepIndex, frameAt, grenadeAt, inventoryAt, lerpAngle, pbDecode, snappyDecompress, unpackDemo, weaponName, itemDefName,
-  zipEntries, type DemoInfo,
+  BitReader, PF, STEP, ReplayBuilder, bunzip2, stepIndex, frameAt, grenadeAt, inventoryAt, lerpAngle, pbDecode, snappyDecompress, unpackDemo,
+  zipEntries, teamNameAt, bspMapCrc, mapCrcMatches, type DemoInfo,
 } from '@gdrjs/core';
+import { weaponName, itemDefName } from '@gdrjs/cstrike';
 import { BitWriter, PbWriter } from '@gdrjs/test-utils/bits';
 
 const info = (): DemoInfo => ({ engine: 'goldsrc', format: 'HLDEMO', game: 'cs16', gameDir: 'cstrike', map: 'de_test', server: '', client: '', demoProtocol: 5, netProtocol: 48, duration: 0, ticks: 0, frames: 0, tickRate: 0 });
@@ -209,5 +210,44 @@ describe('helpers', () => {
     expect(weaponName('m4a1_silencer')).toBe('m4a1_s');
     expect(itemDefName(61)).toBe('usp_s');
     expect(itemDefName(507)).toBe('knife');
+  });
+});
+
+describe('team names', () => {
+  it('follow the sides over time (names swap at half time)', () => {
+    const b = new ReplayBuilder(info());
+    b.time(0, 0);
+    b.teamName(2, 'Immortals'); b.teamName(3, 'Gambit');
+    b.time(100, 6400);
+    b.teamName(2, 'Gambit'); b.teamName(3, 'Immortals');
+    b.time(200, 12800);
+    const r = b.finish();
+    expect(teamNameAt(r, 2, 50)).toBe('Immortals');
+    expect(teamNameAt(r, 3, 50)).toBe('Gambit');
+    expect(teamNameAt(r, 2, 150)).toBe('Gambit');
+    expect(teamNameAt(r, 3, 150)).toBe('Immortals');
+    expect(r.teams[2].name).toBe('Gambit');
+  });
+});
+
+describe('map file CRC', () => {
+  it('matches plain and GoldSrc-scrambled demo values (real de_inferno / boot_camp)', () => {
+    expect(mapCrcMatches({ mapCrc: 0x84369235 }, 0x84369235)).toBe(true);
+    expect(mapCrcMatches({ mapCrcMunged: 0x20ae9814 }, 0xb1c0eedf)).toBe(true);
+    expect(mapCrcMatches({ mapCrcMunged: 0xf3ca1839 }, 0x97408a07)).toBe(true);
+    expect(mapCrcMatches({ mapCrcMunged: 0x20ae9814 }, 0x97408a07)).toBe(false);
+    expect(mapCrcMatches({}, 0x97408a07)).toBe(false);
+  });
+  it('CRC_MapFile skips the entity lump', () => {
+    const bsp = new Uint8Array(4 + 15 * 8 + 8);
+    const dv = new DataView(bsp.buffer);
+    dv.setInt32(0, 30, true);
+    dv.setInt32(4, 124, true); dv.setInt32(8, 4, true); // entities: bytes 124..127
+    dv.setInt32(12, 128, true); dv.setInt32(16, 4, true); // lump 1: bytes 128..131
+    bsp.set([1, 2, 3, 4], 124); bsp.set([0x61, 0x62, 0x63, 0x64], 128);
+    const a = bspMapCrc(bsp);
+    bsp.set([9, 9, 9, 9], 124);
+    expect(bspMapCrc(bsp)).toBe(a);
+    expect((~a >>> 0).toString(16)).toBe('ed82cd11'); // crc32("abcd")
   });
 });

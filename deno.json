@@ -14,7 +14,17 @@
   "workspace": [
     "./packages/all",
     "./packages/core",
+    "./packages/cs16",
+    "./packages/cs2",
+    "./packages/csgo",
+    "./packages/css",
+    "./packages/cstrike",
     "./packages/goldsrc",
+    "./packages/idtech3",
+    "./packages/quake",
+    "./packages/quake2",
+    "./packages/quake3",
+    "./packages/quakelive",
     "./packages/source1",
     "./packages/source2"
   ]

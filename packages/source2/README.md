@@ -22,7 +22,7 @@ import { source2Engine } from '@gdrjs/source2';
 const replay = parseDemo(bytes, [source2Engine]);
 ```
 
-Game layers alone: `@gdrjs/source2/cs2`.
+The engine alone gives players, positions and the header; the Counter-Strike game modules are `@gdrjs/cs2` (or take `allEngines` from `@gdrjs/all`).
 
 ## Packages
 

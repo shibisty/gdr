@@ -10,7 +10,7 @@ import { FLAGS_NEW, flattenClasses, type PropFlags, type SendProp, type SendTabl
 // ---- protobuf schemas (netmessages.proto, cstrike15_usermessages.proto) ----
 const PROP: PbSchema = { 1: ['type', 'int'], 2: ['name', 'string'], 3: ['flags', 'int'], 4: ['priority', 'int'], 5: ['dtName', 'string'], 6: ['numElements', 'int'], 7: ['low', 'float'], 8: ['high', 'float'], 9: ['bits', 'int'] };
 const SEND_TABLE: PbSchema = { 1: ['isEnd', 'bool'], 2: ['name', 'string'], 3: ['needsDecoder', 'bool'], 4: ['props', PROP, 'r'] };
-const SERVER_INFO: PbSchema = { 1: ['protocol', 'int'], 11: ['maxClients', 'int'], 12: ['maxClasses', 'int'], 13: ['playerSlot', 'int'], 14: ['tickInterval', 'float'], 15: ['gameDir', 'string'], 16: ['map', 'string'], 19: ['host', 'string'] };
+const SERVER_INFO: PbSchema = { 1: ['protocol', 'int'], 8: ['mapCrc', 'fixed32'], 11: ['maxClients', 'int'], 12: ['maxClasses', 'int'], 13: ['playerSlot', 'int'], 14: ['tickInterval', 'float'], 15: ['gameDir', 'string'], 16: ['map', 'string'], 19: ['host', 'string'] };
 const CREATE_ST: PbSchema = { 1: ['name', 'string'], 2: ['maxEntries', 'int'], 3: ['numEntries', 'int'], 4: ['fixedSize', 'bool'], 5: ['userDataSize', 'int'], 6: ['userDataBits', 'int'], 7: ['flags', 'int'], 8: ['data', 'bytes'] };
 const UPDATE_ST: PbSchema = { 1: ['tableId', 'int'], 2: ['numChanged', 'int'], 3: ['data', 'bytes'] };
 const GE_LIST: PbSchema = { 1: ['descriptors', { 1: ['id', 'int'], 2: ['name', 'string'], 3: ['keys', { 1: ['type', 'int'], 2: ['name', 'string'] }, 'r'] }, 'r'] };
@@ -90,6 +90,13 @@ export class Source1Parser {
   readonly entities: (Entity | undefined)[] = [];
   readonly baselines: Map<number, Uint8Array> = new Map();
   private readonly baselineCache = new Map<number, Map<number, unknown>>();
+  /**
+   * entity baselines (two sets, as in the engine): a packet with "update baseline" stores the state of the entities it
+   * creates in the other set; a later delta packet that brings an entity back into view starts it from that state, not
+   * from the class baseline — otherwise values sent only once (the team of a player who left the view) are lost
+   */
+  private entBaselines: [Map<number, { cls: number; v: Record<string, unknown> }>, Map<number, { cls: number; v: Record<string, unknown> }>] = [new Map(), new Map()];
+  private pe = { baseline: 0, update: false, delta: false };
   readonly tables: StringTable[] = [];
   readonly players: (PlayerInfo | undefined)[] = [];
   readonly events: Map<number, GameEventDesc> = new Map();
@@ -184,12 +191,13 @@ export class Source1Parser {
   private message(type: number, buf: Uint8Array, s: number, e: number): void {
     switch (type) {
       case SVC_CSGO.ServerInfo: {
-        const m = pbDecode<{ tickInterval?: number; maxClients?: number; maxClasses?: number; host?: string; map?: string }>(buf, SERVER_INFO, s, e);
+        const m = pbDecode<{ tickInterval?: number; maxClients?: number; maxClasses?: number; host?: string; map?: string; mapCrc?: number }>(buf, SERVER_INFO, s, e);
         if (m.tickInterval && m.tickInterval > 0) this.tickInterval = m.tickInterval;
         if (m.maxClients) this.maxClients = m.maxClients;
         const info = this.b.info;
         info.tickRate = Math.round(1 / this.tickInterval);
         if (m.host && !info.server) info.server = m.host;
+        if (m.mapCrc) info.mapCrc = m.mapCrc >>> 0;
         return;
       }
       case SVC_CSGO.CreateStringTable: {
@@ -232,7 +240,8 @@ export class Source1Parser {
         return;
       }
       case SVC_CSGO.PacketEntities: {
-        const m = pbDecode<{ updated: number; data: Uint8Array }>(buf, PACKET_ENTS, s, e);
+        const m = pbDecode<{ updated: number; data: Uint8Array; isDelta?: boolean; updateBaseline?: boolean; baseline?: number }>(buf, PACKET_ENTS, s, e);
+        this.beginEntities(m.baseline ?? 0, !!m.updateBaseline, !!m.isDelta);
         this.packetEntities(new BitReader(m.data), m.updated ?? 0);
         return;
       }
@@ -283,6 +292,7 @@ export class Source1Parser {
     this.classBits = Math.ceil(Math.log2(Math.max(2, classes.length)));
     this.watchCache.clear();
     this.baselineCache.clear();
+    this.entBaselines = [new Map(), new Map()];
   }
 
   // ---- string tables ----
@@ -466,13 +476,28 @@ export class Source1Parser {
     if (index < 0 || index >= 1 << 14) throw new DemoError(`entity index ${index} out of range`);
     const watch = this.watchOf(cls);
     const e: Entity = { index, serial, cls, v: {}, watch, dormant: false };
-    const bl = this.baseline(cls);
-    if (bl) for (const [k, val] of bl) { const key = watch[k]; if (key !== undefined) e.v[key] = val; }
+    const eb = this.pe.delta ? this.entBaselines[this.pe.baseline]!.get(index) : undefined;
+    if (eb && eb.cls === classId) Object.assign(e.v, eb.v);
+    else {
+      const bl = this.baseline(cls);
+      if (bl) for (const [k, val] of bl) { const key = watch[k]; if (key !== undefined) e.v[key] = val; }
+    }
     const old = this.entities[index];
     if (old) this.game?.entityDeleted?.(this, old);
     this.entities[index] = e;
     this.game?.entityCreated?.(this, e);
     return e;
+  }
+
+  /** a PacketEntities message starts: which baseline set it uses and whether it updates the other one */
+  beginEntities(baseline: number, update: boolean, delta: boolean): void {
+    this.pe = { baseline: baseline & 1, update, delta };
+    if (update) this.entBaselines[this.pe.baseline ^ 1] = new Map(this.entBaselines[this.pe.baseline]);
+  }
+
+  /** an entity was created / brought into view and its fields read: keep it as a baseline when the packet asks */
+  entityEntered(e: Entity): void {
+    if (this.pe.update) this.entBaselines[this.pe.baseline ^ 1]!.set(e.index, { cls: e.cls.id, v: { ...e.v } });
   }
 
   deleteEntity(index: number): void {
@@ -492,6 +517,7 @@ export class Source1Parser {
           const serial = r.readBits(10);
           const e = this.createEntity(idx, cls, serial);
           this.applyUpdate(e, r);
+          this.entityEntered(e);
         } else {
           const e = this.entities[idx];
           if (!e) throw new DemoError(`update of unknown entity ${idx}`);

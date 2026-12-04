@@ -1,6 +1,6 @@
 {
   "name": "@gdrjs/source1",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: Source 1 demos (HL2DEMO): CS:GO, CS:S, TF2, HL2",
   "keywords": [
     "gdr",
@@ -40,16 +40,6 @@
       "gdr-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./csgo": {
-      "gdr-source": "./src/games/csgo.ts",
-      "types": "./dist/games/csgo.d.ts",
-      "import": "./dist/games/csgo.js"
-    },
-    "./css": {
-      "gdr-source": "./src/games/css.ts",
-      "types": "./dist/games/css.d.ts",
-      "import": "./dist/games/css.js"
     }
   },
   "main": "./dist/index.js",
@@ -63,10 +53,12 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gdrjs/core": "^0.1.0"
+    "@gdrjs/core": "^0.2.0"
   },
   "devDependencies": {
-    "@gdrjs/test-utils": "^0.1.0"
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/all": "^0.2.0",
+    "@gdrjs/csgo": "^0.2.0"
   },
   "publishConfig": {
     "access": "public"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BitReader, PF } from '@gdrjs/core';
-import { FieldPath, parseType, quantizedFloat, readFieldPaths, readOp, source2Engine } from '@gdrjs/source2';
+import { FieldPath, parseType, quantizedFloat, readFieldPaths, readOp } from '@gdrjs/source2';
+import { cs2Engine as source2Engine } from '@gdrjs/cs2';
 import { BitWriter } from '@gdrjs/test-utils/bits';
 import { readSample } from '@gdrjs/test-utils/samples';
 

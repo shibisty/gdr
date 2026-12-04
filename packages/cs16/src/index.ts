@@ -5,16 +5,16 @@
  * @example
  * ```ts
  * import { parseDemo } from '@gdrjs/core';
- * import { cs16Engine } from '@gdrjs/goldsrc/cs16';
+ * import { cs16Engine } from '@gdrjs/cs16';
  *
  * const replay = parseDemo(bytes, [cs16Engine]);
  * ```
  * @module
  */
 
-import { PF, weaponName, type ByteReader, type GrenadeKind, type TeamId, type DemoEngine } from '@gdrjs/core';
-import { createGoldSrcEngine } from '../engine';
-import type { GoldSrcGame, GoldSrcParser } from '../parser';
+import { PF, type ByteReader, type GrenadeKind, type TeamId, type DemoEngine } from '@gdrjs/core';
+import { weaponName } from '@gdrjs/cstrike';
+import { createGoldSrcEngine, type GoldSrcGame, type GoldSrcParser } from '@gdrjs/goldsrc';
 
 const TEAMS: Record<string, TeamId> = { TERRORIST: 2, CT: 3, SPECTATOR: 1, UNASSIGNED: 0 };
 
@@ -29,7 +29,28 @@ const ROUND_END: Record<string, [TeamId, string]> = {
 };
 const AUDIO_END: Record<string, TeamId> = { '%!MRAD_terwin': 2, '%!MRAD_ctwin': 3, '%!MRAD_rounddraw': 0 };
 
-interface CsState { lastEnd: number; restart: boolean; bombCarrier: number | undefined; freezeUntil: number; open: Set<string> }
+interface CsState {
+  lastEnd: number; restart: boolean; bombCarrier: number | undefined; freezeUntil: number; open: Set<string>;
+  // POV demos (recorded by a player): the state messages of the others came before the recording started
+  /** players whose team came from TeamInfo (the model is used for the rest) */
+  teamInfo: Set<number>;
+  /** players dead in the current round (ScoreAttrib) */
+  dead: Set<number>;
+  /** frags from ScoreInfo, and the last times they went up */
+  frags: Map<number, number>; fragUp: { id: number; t: number }[];
+  /** deaths without a DeathMsg yet (ScoreAttrib), to pair with a frag */
+  pending: { id: number; t: number }[];
+  /** DeathMsg victims with their times */
+  deaths: { id: number; t: number }[];
+  /** last radar positions of teammates (Radar message) */
+  radar: Map<number, { x: number; y: number; z: number; t: number }>;
+}
+
+/** CS 1.6 / CZ player models → team (2 T, 3 CT) */
+const MODEL_TEAM: Record<string, 2 | 3> = {
+  terror: 2, leet: 2, arctic: 2, guerilla: 2, militia: 2,
+  urban: 3, gsg9: 3, sas: 3, gign: 3, spetsnaz: 3, vip: 3,
+};
 
 const THROWN: Record<string, GrenadeKind> = { hegrenade: 'he', flashbang: 'flash', smokegrenade: 'smoke' };
 /** world models that are not weapons to show on the ground (bomb: shown by events; ammo boxes) */
@@ -70,7 +91,7 @@ function collectEntities(p: GoldSrcParser, s: CsState): void {
 const st = new WeakMap<GoldSrcParser, CsState>();
 const S = (p: GoldSrcParser): CsState => {
   let s = st.get(p);
-  if (!s) { s = { lastEnd: -1e9, restart: false, bombCarrier: undefined, freezeUntil: 0, open: new Set() }; st.set(p, s); }
+  if (!s) { s = { lastEnd: -1e9, restart: false, bombCarrier: undefined, freezeUntil: 0, open: new Set(), teamInfo: new Set(), dead: new Set(), frags: new Map(), fragUp: [], pending: [], deaths: [], radar: new Map() }; st.set(p, s); }
   return s;
 };
 
@@ -100,6 +121,7 @@ function roundEnd(p: GoldSrcParser, winner: TeamId, reason: string): void {
 /** a new round begins: everybody on a team is alive again */
 function roundStart(p: GoldSrcParser): void {
   p.b.roundStart();
+  S(p).dead.clear();
   for (let slot = 0; slot < p.maxClients; slot++) {
     const id = p.slotPlayer(slot);
     if (id === undefined) continue;
@@ -108,7 +130,56 @@ function roundStart(p: GoldSrcParser): void {
   }
 }
 
+
+function setTeam(p: GoldSrcParser, id: number, team: TeamId): void {
+  const s = p.b.state(id);
+  if (s.team === team) return;
+  p.b.event({ type: 'player', action: 'team', t: p.b.t, tick: p.b.tick, player: id, team });
+  s.team = team;
+  p.b.players[id]!.team = team;
+}
+
+/**
+ * POV demos (recorded by a player, not HLTV): the TeamInfo / ScoreAttrib of the others were sent before the recording,
+ * and DeathMsg may be missing. Teams then come from the player models, "alive" from the round and ScoreAttrib, kills
+ * from a death (ScoreAttrib) paired with a frag (ScoreInfo) of the same moment, positions of teammates out of view from
+ * the radar.
+ */
+function povFill(p: GoldSrcParser): void {
+  const b = p.b, cs = S(p);
+  for (let slot = 0; slot < p.maxClients; slot++) {
+    const sl = p.slots[slot];
+    if (!sl || sl.hltv || sl.player < 0) continue;
+    const id = sl.player, s = b.state(id);
+    if (!b.info.hltv && !cs.teamInfo.has(id)) {
+      const t = MODEL_TEAM[sl.model ?? ''];
+      if (t) setTeam(p, id, t);
+    }
+    if (b.info.hltv || cs.teamInfo.has(id) || s.team < 2) continue;
+    if (cs.dead.has(id)) { s.flags &= ~PF.Alive; s.hp = 0; } else { s.flags |= PF.Alive; if (!s.hp) s.hp = 100; }
+    const rp = cs.radar.get(id);
+    if (!(s.flags & PF.Present) && rp && b.t - rp.t < 2) { s.x = rp.x; s.y = rp.y; s.z = rp.z; s.flags |= PF.Present; }
+  }
+  // deaths without a DeathMsg (POV demos only; HLTV ones always carry DeathMsg): the killer is the one whose frags went
+  // up at the same moment
+  if (b.info.hltv) { cs.pending.length = 0; return; }
+  const now = b.t;
+  cs.pending = cs.pending.filter((d) => {
+    if (now - d.t < 0.3) return true;
+    if (!cs.deaths.some((x) => x.id === d.id && Math.abs(x.t - d.t) < 0.5)) {
+      const up = cs.fragUp.filter((f) => Math.abs(f.t - d.t) < 0.5 && f.id !== d.id);
+      const k = up.length === 1 ? up[0]!.id : undefined;
+      // the weapon: what the killer holds (its p_ model), if seen
+      b.kill(d.id, k, k !== undefined ? b.state(k).weapon : '');
+    }
+    return false;
+  });
+  if (cs.fragUp.length > 64) cs.fragUp.splice(0, cs.fragUp.length - 64);
+  if (cs.deaths.length > 64) cs.deaths.splice(0, cs.deaths.length - 64);
+}
+
 export const cs16Game: GoldSrcGame = {
+  weaponName,
   id: 'cs16',
   dirs: ['cstrike', 'czero'],
   userMessage(p, name, r) {
@@ -121,6 +192,7 @@ export const cs16Game: GoldSrcGame = {
         if (v === undefined) return;
         const k = p.entPlayer(killer);
         b.kill(v, k, weaponName(weapon || 'world'), { headshot: hs || undefined });
+        S(p).deaths.push({ id: v, t: b.t });
         return;
       }
       case 'TeamInfo': {
@@ -128,6 +200,7 @@ export const cs16Game: GoldSrcGame = {
         const team = TEAMS[r.cstring().toUpperCase()] ?? 0;
         const id = p.entPlayer(ent);
         if (id === undefined) return;
+        if (team >= 2) S(p).teamInfo.add(id); else S(p).teamInfo.delete(id);
         const s = b.state(id);
         if (s.team !== team) {
           b.event({ type: 'player', action: 'team', t: b.t, tick: b.tick, player: id, team });
@@ -140,15 +213,56 @@ export const cs16Game: GoldSrcGame = {
       case 'ScoreInfo': {
         const id = p.entPlayer(r.u8());
         if (id === undefined) return;
-        r.i16(); r.i16(); // frags, deaths: we count them from DeathMsg
+        // frags and deaths are counted from DeathMsg; frags here pair deaths that came without one (POV demos)
+        const frags = r.i16(); r.i16();
+        const cs = S(p), was = cs.frags.get(id);
+        // unknown before (POV demo started mid-game): a ScoreInfo with frags is sent when they go up
+        if (was !== undefined ? frags > was : frags > 0 && b.t > 1) cs.fragUp.push({ id, t: b.t });
+        cs.frags.set(id, frags);
+        if (r.left >= 4) {
+          r.i16();
+          const t = r.i16(); // 1 T, 2 CT
+          if ((t === 1 || t === 2) && !cs.teamInfo.has(id) && !b.info.hltv) setTeam(p, id, t === 1 ? 2 : 3);
+        }
+        return;
+      }
+      case 'Health': {
+        // the recorder's own health
+        if (p.playerNum < 0) return;
+        const id = p.slotPlayer(p.playerNum);
+        if (id !== undefined) b.state(id).hp = r.u8();
+        return;
+      }
+      case 'HealthInfo': case 'Account': {
+        // CZ: health and money of the other players (-1: unknown)
+        const id = p.entPlayer(r.u8());
+        if (id === undefined || r.left < 4) return;
+        const v = r.i32();
+        if (v < 0) return;
+        if (name === 'HealthInfo') b.state(id).hp = Math.min(255, v); else b.state(id).money = v;
+        return;
+      }
+      case 'Radar': {
+        // teammates out of view: their position (coords ×8)
+        const id = p.entPlayer(r.u8());
+        if (id === undefined || r.left < 6) return;
+        S(p).radar.set(id, { x: r.i16() / 8, y: r.i16() / 8, z: r.i16() / 8, t: b.t });
         return;
       }
       case 'ScoreAttrib': {
         const id = p.entPlayer(r.u8());
         if (id === undefined) return;
         const f = r.u8();
-        const s = b.state(id);
-        if (f & 1) { s.flags &= ~PF.Alive; s.hp = 0; } else if (s.team >= 2) s.flags |= PF.Alive;
+        const s = b.state(id), cs = S(p);
+        if (f & 1) {
+          if (!cs.dead.has(id)) cs.pending.push({ id, t: b.t });
+          cs.dead.add(id);
+          s.flags &= ~PF.Alive; s.hp = 0;
+        } else {
+          cs.dead.delete(id);
+          cs.pending = cs.pending.filter((d) => d.id !== id); // alive again (joined a team, a new round): no death
+          if (s.team >= 2) s.flags |= PF.Alive;
+        }
         if (f & 2) s.flags |= PF.Bomb; else s.flags &= ~PF.Bomb;
         return;
       }
@@ -225,10 +339,6 @@ export const cs16Game: GoldSrcGame = {
         b.event({ type: 'chat', t: b.t, tick: b.tick, player: id, text: text.replace(/[\x01-\x04]/g, '').trim(), team: /_(T|CT|Spec)$/.test(fmt) || undefined });
         return;
       }
-      case 'Health': {
-        // only for the observed / recording player
-        return;
-      }
       case 'Money': {
         if (p.playerNum >= 0) {
           const id = p.slotPlayer(p.playerNum);
@@ -240,6 +350,7 @@ export const cs16Game: GoldSrcGame = {
     }
   },
   beforeSample(p) {
+    povFill(p);
     // carrier of the bomb for bomb events
     const s = S(p);
     s.bombCarrier = undefined;

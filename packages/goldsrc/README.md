@@ -22,7 +22,7 @@ import { goldsrcEngine } from '@gdrjs/goldsrc';
 const replay = parseDemo(bytes, [goldsrcEngine]);
 ```
 
-Game layers alone: `@gdrjs/goldsrc/cs16`.
+The engine alone gives players, positions and the header; the Counter-Strike game modules are `@gdrjs/cs16` (or take `allEngines` from `@gdrjs/all`).
 
 ## Packages
 

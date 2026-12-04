@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/csgo",
+  "version": "0.2.0",
+  "description": "gdr: Counter-Strike: Global Offensive (Source 1 HL2DEMO, protobuf)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const dirs = [process.env.GDR_SAMPLES, join(root, 'samples'), join(root, '../demo')].filter((d): d is string => !!d && existsSync(d));
+const dirs = [process.env.GDR_SAMPLES, join(root, 'samples'), join(root, '../demo'), join(root, '../../references/demo')].filter((d): d is string => !!d && existsSync(d));
 
 function walk(d: string, depth = 0, out: string[] = []): string[] {
   if (depth > 5) return out;

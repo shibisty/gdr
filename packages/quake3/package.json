@@ -1,0 +1,67 @@
+{
+  "name": "@gdrjs/quake3",
+  "version": "0.2.0",
+  "description": "gdr: Quake III Arena and Team Arena demos (.dm_66/67/68)",
+  "keywords": [
+    "gdr",
+    "demo",
+    "dem",
+    "replay",
+    "parser",
+    "counter-strike",
+    "cs2",
+    "csgo",
+    "goldsrc",
+    "source-engine",
+    "hltv",
+    "gotv",
+    "quake3",
+    "quake-iii-arena",
+    "team-arena",
+    "dm_68"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gdr/tree/main/packages/quake3#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gdr.git",
+    "directory": "packages/quake3"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gdr/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "exports": {
+    ".": {
+      "gdr-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gdrjs/core": "^0.2.0",
+    "@gdrjs/idtech3": "^0.2.0"
+  },
+  "devDependencies": {
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/all": "^0.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

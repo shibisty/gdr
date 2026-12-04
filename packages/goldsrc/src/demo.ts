@@ -82,7 +82,8 @@ export function headerInfo(data: Uint8Array): DemoInfo {
     ticks: frames,
     frames,
     tickRate: duration > 0 && play ? Math.round(play.frames / Math.max(play.time, 1e-3)) : 0,
-    extra: { mapCrc: h.mapCrc >>> 0, directory: dir ? dir.map((e) => e.title || String(e.type)).join(', ') : 'broken' },
+    ...(h.mapCrc ? { mapCrc: h.mapCrc >>> 0 } : {}),
+    extra: { directory: dir ? dir.map((e) => e.title || String(e.type)).join(', ') : 'broken' },
   };
 }
 

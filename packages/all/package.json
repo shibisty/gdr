@@ -1,6 +1,6 @@
 {
   "name": "@gdrjs/all",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: all engines in one import",
   "keywords": [
     "gdr",
@@ -52,13 +52,23 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gdrjs/core": "^0.1.0",
-    "@gdrjs/goldsrc": "^0.1.0",
-    "@gdrjs/source1": "^0.1.0",
-    "@gdrjs/source2": "^0.1.0"
+    "@gdrjs/core": "^0.2.0",
+    "@gdrjs/cs16": "^0.2.0",
+    "@gdrjs/cs2": "^0.2.0",
+    "@gdrjs/csgo": "^0.2.0",
+    "@gdrjs/css": "^0.2.0",
+    "@gdrjs/cstrike": "^0.2.0",
+    "@gdrjs/goldsrc": "^0.2.0",
+    "@gdrjs/idtech3": "^0.2.0",
+    "@gdrjs/quake": "^0.2.0",
+    "@gdrjs/quake2": "^0.2.0",
+    "@gdrjs/quake3": "^0.2.0",
+    "@gdrjs/quakelive": "^0.2.0",
+    "@gdrjs/source1": "^0.2.0",
+    "@gdrjs/source2": "^0.2.0"
   },
   "devDependencies": {
-    "@gdrjs/test-utils": "^0.1.0"
+    "@gdrjs/test-utils": "^0.2.0"
   },
   "publishConfig": {
     "access": "public"

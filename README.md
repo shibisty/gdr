@@ -1,20 +1,34 @@
 # gdr — Game Demo Reader
 
-Readers for **GoldSrc**, **Source 1** and **Source 2** demo files in TypeScript: no dependencies, no `eval`, no code
-generation — they run in browsers, Web Workers, MV3 browser extensions, Node, Deno and Bun. A demo becomes a **replay**:
-players, per-tick tracks (position, view angles, health, armor, money, weapon, stance), events (kills, damage, bomb,
-grenades, flash blindness, shots, chat), rounds with winners and reasons, thrown grenades with their paths, weapons on the
-ground, inventories and footsteps.
+Readers for **GoldSrc**, **Source 1**, **Source 2** and **id Tech** (Quake, Quake II, Quake III Arena / Team Arena,
+Quake Live) demo files in TypeScript: no dependencies, no `eval`, no code generation — they run in browsers, Web Workers,
+MV3 browser extensions, Node, Deno and Bun. A demo becomes a **replay**: players, per-tick tracks (position, view angles,
+health, armor, money, weapon, stance), events (kills, damage, bomb, flags, grenades, flash blindness, shots, pickups,
+chat), rounds with winners and reasons, thrown grenades with their paths, weapons on the ground, inventories and
+footsteps.
 
 Published as `@gdrjs/*` on [npm](https://www.npmjs.com/org/gdrjs) and [JSR](https://jsr.io/@gdrjs).
 
-| Package | What is inside | Game layers |
+Engine packages read a file format; game packages give the numbers and messages of one game their meaning. An engine
+with no game modules still gives players, positions and the header.
+
+| Package | Kind | What is inside |
 |---|---|---|
-| [`@gdrjs/core`](packages/core) | replay model, engine registry, zip/gz/bz2 unpacking, bit/byte readers, protobuf, snappy, bzip2 | — |
-| [`@gdrjs/goldsrc`](packages/goldsrc) | `HLDEMO`: frames, svc messages, delta compression (delta.lst), entities, user messages, events | `@gdrjs/goldsrc/cs16` |
-| [`@gdrjs/source1`](packages/source1) | `HL2DEMO`: CS:GO (protobuf) and the older branches (CS:S, TF2, HL2, Portal, L4D): send tables, entities, string tables, game events | `@gdrjs/source1/csgo`, `@gdrjs/source1/css` |
-| [`@gdrjs/source2`](packages/source2) | `PBDEMS2`: snappy, flattened serializers, Huffman field paths, quantized floats, entities, events | `@gdrjs/source2/cs2` |
-| [`@gdrjs/all`](packages/all) | every engine in one list, `allEngines`, with `@gdrjs/core` re-exported | — |
+| [`@gdrjs/core`](packages/core) | — | replay model, engine registry, zip/gz/bz2 unpacking, bit/byte readers, protobuf, snappy, bzip2, obituary matching |
+| [`@gdrjs/goldsrc`](packages/goldsrc) | engine | `HLDEMO`: frames, svc messages, delta compression (delta.lst), entities, user messages, events |
+| [`@gdrjs/source1`](packages/source1) | engine | `HL2DEMO`: protobuf (CS:GO) and the older branches (CS:S, TF2, HL2, Portal, L4D); a generic layer for any Source game |
+| [`@gdrjs/source2`](packages/source2) | engine | `PBDEMS2`: snappy, flattened serializers, Huffman field paths, quantized floats, entities, events |
+| [`@gdrjs/idtech3`](packages/idtech3) | engine | `.dm_66`–`.dm_91`: Huffman messages, gamestate, snapshots, field tables of every protocol |
+| [`@gdrjs/cstrike`](packages/cstrike) | shared | Counter-Strike weapon names, item definitions, round end reasons, Source game events |
+| [`@gdrjs/cs16`](packages/cs16) | game | Counter-Strike 1.6 and Condition Zero (GoldSrc) |
+| [`@gdrjs/css`](packages/css) | game | Counter-Strike: Source (Source 1) |
+| [`@gdrjs/csgo`](packages/csgo) | game | Counter-Strike: Global Offensive (Source 1) |
+| [`@gdrjs/cs2`](packages/cs2) | game | Counter-Strike 2 (Source 2) |
+| [`@gdrjs/quake`](packages/quake) | engine + game | Quake `.dem`: NetQuake 15, FitzQuake 666, RMQ 999 |
+| [`@gdrjs/quake2`](packages/quake2) | engine + game | Quake II `.dm2`: protocols 26–34 |
+| [`@gdrjs/quake3`](packages/quake3) | game | Quake III Arena and Team Arena (id Tech 3) |
+| [`@gdrjs/quakelive`](packages/quakelive) | game | Quake Live (id Tech 3) |
+| [`@gdrjs/all`](packages/all) | — | every engine with every game in `allEngines`, with `@gdrjs/core` and `@gdrjs/cstrike` re-exported |
 
 ## Install
 
@@ -65,7 +79,7 @@ Large demos are best parsed in a Web Worker: `parseDemo` is synchronous, reports
 
 ```sh
 npm install
-npm test            # unit tests + real demos from ../demo or $GDR_SAMPLES (missing files are skipped)
+npm test            # unit tests + real demos from ../../references/demo (or ../demo, $GDR_SAMPLES) (missing files are skipped)
 npm run typecheck
 npm run build       # dist of every package: per-file ES modules + .d.ts
 npm run peek -- <file.dem> [--rate 8] [--events 20] [--json out.json]

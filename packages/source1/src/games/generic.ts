@@ -1,8 +1,8 @@
 // Fallback for other Source games (TF2, HL2DM, Portal, DoD:S…): players' positions, health, teams and kills.
 
-import { PF, csGameEvent, type TeamId } from '@gdrjs/core';
+import { PF, type TeamId } from '@gdrjs/core';
 import type { Source1Game } from '../parser';
-import { registerPlayer, slotPlayer, userPlayer } from './csgo';
+import { registerPlayer, slotPlayer, userPlayer } from '../players';
 
 const ORIGIN_RE = /(^|\.)m_vecOrigin$/;
 const Z_RE = /(^|\.)m_vecOrigin\[2\]$/;
@@ -24,7 +24,13 @@ export const genericSourceGame: Source1Game = {
     return out;
   },
   playerInfo(p, slot, info) { registerPlayer(p, slot, info); },
-  gameEvent(p, name, d) { csGameEvent(p.b, name, d, (u) => userPlayer(p, u)); },
+  gameEvent(p, name, d) {
+    // the events every Source game has: deaths and chat
+    if (name === 'player_death') {
+      const victim = userPlayer(p, d.userid);
+      if (victim !== undefined) p.b.kill(victim, d.attacker !== undefined ? userPlayer(p, d.attacker) : undefined, String(d.weapon ?? 'world') || 'world');
+    }
+  },
   beforeSample(p) {
     for (let slot = 0; slot < p.maxClients; slot++) {
       const e = p.entities[slot + 1];

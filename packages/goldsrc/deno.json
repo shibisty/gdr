@@ -1,11 +1,10 @@
 {
   "name": "@gdrjs/goldsrc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: GoldSrc demos (HLDEMO): Half-Life, Counter-Strike 1.6",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts",
-    "./cs16": "./src/games/cs16.ts"
+    ".": "./src/index.ts"
   },
   "publish": {
     "include": [

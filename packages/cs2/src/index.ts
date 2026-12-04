@@ -5,17 +5,16 @@
  * @example
  * ```ts
  * import { parseDemo } from '@gdrjs/core';
- * import { cs2Engine } from '@gdrjs/source2/cs2';
+ * import { cs2Engine } from '@gdrjs/cs2';
  *
  * const replay = parseDemo(bytes, [cs2Engine]);
  * ```
  * @module
  */
 
-import { PF, csGameEvent, itemDefName, pbDecode, weaponName, type GrenadeKind, type PlayerState, type TeamId, type DemoEngine } from '@gdrjs/core';
-import { createSource2Engine } from '../engine';
-import type { S2Entity, Source2Game, Source2Parser } from '../parser';
-import { MSG, SAY_TEXT2 } from '../proto';
+import { PF, pbDecode, type GrenadeKind, type PlayerState, type TeamId, type DemoEngine } from '@gdrjs/core';
+import { csGameEvent, itemDefName, weaponName } from '@gdrjs/cstrike';
+import { MSG, SAY_TEXT2, createSource2Engine, type S2Entity, type Source2Game, type Source2Parser } from '@gdrjs/source2';
 
 const CONTROLLER: Record<string, string> = {
   m_iszPlayerName: 'name', m_steamID: 'steamid', m_iTeamNum: 'team', m_hPlayerPawn: 'pawn', m_bPawnIsAlive: 'alive',

@@ -5,18 +5,17 @@
  * @example
  * ```ts
  * import { parseDemo } from '@gdrjs/core';
- * import { cssEngine } from '@gdrjs/source1/css';
+ * import { cssEngine } from '@gdrjs/css';
  *
  * const replay = parseDemo(bytes, [cssEngine]);
  * ```
  * @module
  */
 
-import { PF, csGameEvent, type ReplayBuilder, type TeamId, type DemoEngine } from '@gdrjs/core';
-import { createSource1Engine } from '../engine';
-import type { Source1Game, Source1Parser } from '../parser';
-import { registerPlayer, slotPlayer, userPlayer, weaponFromClass } from './csgo';
-import { PROJECTILE_WATCH, SMOKE_CLOUD, WEAPON_WATCH, collectItems, defaultWeaponName, isProjectileClass, isWeaponClass, itemsCreated, itemsDeleted } from './cstuff';
+import { PF, type ReplayBuilder, type TeamId, type DemoEngine } from '@gdrjs/core';
+import { csGameEvent } from '@gdrjs/cstrike';
+import { createSource1Engine, registerPlayer, slotPlayer, userPlayer, type Source1Game, type Source1Parser } from '@gdrjs/source1';
+import { PROJECTILE_WATCH, SMOKE_CLOUD, WEAPON_WATCH, collectItems, defaultWeaponName, isProjectileClass, isWeaponClass, itemsCreated, itemsDeleted, weaponFromClass } from '@gdrjs/csgo';
 
 const cssWeapon = defaultWeaponName((n) => weaponFromClass(n));
 

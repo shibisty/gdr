@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BitReader, PF, STEP, parseDemo, unpackDemo } from '@gdrjs/core';
 import { eventWeapon, shotWeapon } from '../src/parser';
-import { goldsrcEngine, readDelta, readDeltaDescription, META_DELTA, parseInfo, type DeltaTable } from '@gdrjs/goldsrc';
+import { cs16Engine as goldsrcEngine } from '@gdrjs/cs16';
+import { readDelta, readDeltaDescription, META_DELTA, parseInfo, type DeltaTable } from '@gdrjs/goldsrc';
 import { BitWriter } from '@gdrjs/test-utils/bits';
 import { readSample } from '@gdrjs/test-utils/samples';
 
@@ -92,6 +93,22 @@ describe('real GoldSrc demos', () => {
     expect(r.info.map).toBe('de_inferno');
     expect(r.events.filter((e) => e.type === 'kill').length).toBe(204);
     expect(r.players.filter((p) => p.team === 2 || p.team === 3).length).toBe(10);
+  });
+  const cz = readSample('czero-steam-de_dust2-bots-pov.dem');
+  it.skipIf(!cz)('Condition Zero POV demo (recorded by a player, bots): teams from models, kills without DeathMsg', () => {
+    const r = parseDemo(cz!, [goldsrcEngine]);
+    expect(r.info).toMatchObject({ game: 'czero', map: 'de_dust2', netProtocol: 48, mapCrc: 0x451b6da9 });
+    expect(r.warnings).toEqual([]);
+    expect(r.players.filter((p) => p.team === 2).length).toBe(5);
+    expect(r.players.filter((p) => p.team === 3).length).toBe(5);
+    // ScoreAttrib deaths paired with ScoreInfo frags
+    const kills = r.events.filter((e) => e.type === 'kill');
+    expect(kills.map((k) => [r.players[k.victim]!.name, k.killer !== undefined ? r.players[k.killer]!.name : null])).toEqual([
+      ['Allen', 'Ducky'], ['Fred', 'Walt'], ['Waldo', 'Will'], ['George', 'Opie'], ['Walt', 'Will'],
+    ]);
+    // the recorder: its view, not the empty origin of its entity
+    const rec = r.players.find((p) => p.name === 'Ducky')!.id, i = Math.floor(r.frames.count / 2);
+    expect(Math.abs(r.tracks[rec]!.x[i]!)).toBeGreaterThan(100);
   });
   const boot = readSample('bootcamp_test_short.dem');
   it.skipIf(!boot)('Half-Life POV demo', () => {

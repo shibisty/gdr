@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/cs2",
+  "version": "0.2.0",
+  "description": "gdr: Counter-Strike 2 (Source 2 PBDEMS2)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

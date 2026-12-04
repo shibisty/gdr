@@ -1,13 +1,14 @@
 // Engine-independent replay model: demo info, players, sampled player tracks, events and rounds.
 // Engines fill it through ReplayBuilder; the viewer only reads Replay.
 
-export type EngineId = 'goldsrc' | 'source1' | 'source2';
+/** demo format families: Valve engines and id Tech (Quake 1, Quake 2, id Tech 3 = Quake 3 / Team Arena / Quake Live, id Tech 4 = Quake 4) */
+export type EngineId = 'goldsrc' | 'source1' | 'source2' | 'quake' | 'quake2' | 'idtech3' | 'idtech4';
 
 export interface DemoInfo {
   engine: EngineId;
-  /** file signature: HLDEMO, HL2DEMO, PBDEMS2 */
+  /** file signature or format name: HLDEMO, HL2DEMO, PBDEMS2, DEM (Quake), DM2, DM_68… */
   format: string;
-  /** game id: cs16, czero, hl1, css, csgo, cs2, tf2, hl2, portal, l4d, ... or the game folder */
+  /** game id: cs16, czero, hl1, css, csgo, cs2, tf2, hl2, portal, l4d, quake, quake2, quake3, quakelive, ... or the game folder */
   game: string;
   gameDir: string;
   map: string;
@@ -22,6 +23,15 @@ export interface DemoInfo {
   ticks: number;
   frames: number;
   tickRate: number;
+  /**
+   * CRC of the map file the demo was played on, as the engine keeps it (CRC_MapFile: CRC32 of the BSP lumps without the
+   * entity lump, without the final inversion). GoldSrc (demo header of non-HLTV demos) and Source 1. Compare with mapCrcMatches.
+   */
+  mapCrc?: number;
+  /** GoldSrc: the map CRC from svc_serverinfo, scrambled with an unknown one-byte key (mapCrcMatches tries all 256) */
+  mapCrcMunged?: number;
+  /** MD5 of the map file (Source 1 legacy branches with network protocol > 17) */
+  mapMd5?: string;
   hltv?: boolean;
   /** extra engine-specific fields shown in "details" */
   extra?: Record<string, string | number | boolean>;
@@ -90,6 +100,10 @@ export type ReplayEvent =
   | (EventBase & { type: 'shot'; player?: number; weapon: string; pos?: Vec3 })
   /** a player blinded by a flashbang: duration in seconds, alpha 0..255 when known */
   | (EventBase & { type: 'blind'; player: number; attacker?: number; duration: number; alpha?: number })
+  /** an item, weapon or powerup picked up (Quake games) */
+  | (EventBase & { type: 'pickup'; player?: number; item: string; pos?: Vec3 })
+  /** capture-the-flag: a flag taken, dropped, returned or captured; `team` owns the flag */
+  | (EventBase & { type: 'flag'; action: 'taken' | 'dropped' | 'returned' | 'captured'; team: TeamId; player?: number; pos?: Vec3 })
   | (EventBase & { type: 'text'; text: string });
 
 export type GrenadeKind = 'he' | 'flash' | 'smoke' | 'molotov' | 'decoy';
@@ -130,6 +144,9 @@ export interface Round {
 
 export interface TeamInfo { name: string; score: number }
 
+/** a team (clan) name taking a side from time `t`: at half time the names swap sides */
+export interface TeamNameChange { t: number; team: 2 | 3; name: string }
+
 export interface Replay {
   info: DemoInfo;
   players: ReplayPlayer[];
@@ -138,7 +155,10 @@ export interface Replay {
   tracks: PlayerTrack[];
   events: ReplayEvent[];
   rounds: Round[];
+  /** the names and scores at the end of the demo; at a moment use teamNameAt (names swap sides at half time) */
   teams: Record<2 | 3, TeamInfo>;
+  /** when each side got its team name, in time order */
+  teamNames: TeamNameChange[];
   /** bounds of alive player positions */
   bounds: { min: Vec3; max: Vec3 };
   /** interned strings (weapons); index 0 is '' */
@@ -165,6 +185,8 @@ export interface PlayerState {
   money: number;
 }
 
+/** view pitch in -180..180 (positive = down): Source engines send 0..360, so looking up 10° comes as 350° */
+const normPitch = (p: number): number => (p > 180 ? p - 360 : p < -180 ? p + 360 : p);
 const newState = (): PlayerState => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 0, armor: 0, flags: 0, team: 0, weapon: '', money: 0 });
 
 class Grow<T extends Float32Array | Int32Array | Uint8Array | Uint16Array> {
@@ -430,7 +452,7 @@ export class ReplayBuilder {
     for (let i = 0; i < this.states.length; i++) {
       const s = this.states[i]!, tr = this.tracks[i]!;
       tr.x.set(f, s.x); tr.y.set(f, s.y); tr.z.set(f, s.z);
-      tr.yaw.set(f, s.yaw); tr.pitch.set(f, s.pitch);
+      tr.yaw.set(f, s.yaw); tr.pitch.set(f, normPitch(s.pitch));
       tr.hp.set(f, Math.max(0, Math.min(255, s.hp)));
       tr.armor.set(f, Math.max(0, Math.min(255, s.armor)));
       tr.flags.set(f, s.flags);
@@ -512,14 +534,19 @@ export class ReplayBuilder {
 
   /** team score update (the score after a round is taken at the round end, see finish) */
   score(team: 2 | 3, score: number, name?: string): void {
-    if (name) this.teams[team].name = name;
+    if (name) this.teamName(team, name);
     if (this.teams[team].score === score && this.scoreLog.length) return;
     this.teams[team].score = score;
     this.scoreLog.push({ t: this.t, team, score });
   }
 
+  private readonly nameLog: TeamNameChange[] = [];
+
+  /** the team (clan) name of a side from now on; changes are kept with their time (sides swap at half time) */
   teamName(team: 2 | 3, name: string): void {
-    if (name) this.teams[team].name = name;
+    if (!name || this.teams[team].name === name) return;
+    this.teams[team].name = name;
+    this.nameLog.push({ t: this.t, team, name });
   }
 
   /** drop rounds that were restarted before they ended, renumber, put scores into rounds */
@@ -580,6 +607,7 @@ export class ReplayBuilder {
       events: this.events,
       rounds: this.rounds,
       teams: this.teams,
+      teamNames: this.nameLog,
       bounds,
       strings: this.strings,
       grenades,
@@ -626,6 +654,19 @@ export function grenadeAt(g: ReplayGrenade, t: number): Vec3 | null {
 }
 
 /** index of the last frame with time <= t (binary search), -1 before the first frame */
+/** the team name of a side at time t (the first name it ever had before that; '' without names) */
+export function teamNameAt(rep: Pick<Replay, 'teams' | 'teamNames'>, team: 2 | 3, t: number): string {
+  const log = rep.teamNames;
+  if (!log?.length) return rep.teams[team].name;
+  let name = '';
+  for (const c of log) {
+    if (c.team !== team) continue;
+    if (c.t > t && name) break;
+    name = c.name;
+  }
+  return name;
+}
+
 export function frameAt(frames: ReplayFrames, t: number): number {
   let lo = 0, hi = frames.count - 1, r = -1;
   while (lo <= hi) {

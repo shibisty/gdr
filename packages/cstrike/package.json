@@ -1,0 +1,58 @@
+{
+  "name": "@gdrjs/cstrike",
+  "version": "0.2.0",
+  "description": "gdr: Counter-Strike helpers shared by the CS game layers (weapon names, Source game events, round end reasons)",
+  "keywords": [
+    "gdr",
+    "demo",
+    "dem",
+    "replay",
+    "parser",
+    "counter-strike",
+    "cs2",
+    "csgo",
+    "goldsrc",
+    "source-engine",
+    "hltv",
+    "gotv"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gdr/tree/main/packages/cstrike#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gdr.git",
+    "directory": "packages/cstrike"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gdr/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "exports": {
+    ".": {
+      "gdr-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gdrjs/core": "^0.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

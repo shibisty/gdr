@@ -155,8 +155,10 @@ class Legacy {
       case M.SignOnState: r.skip(8 + 32); return true;
       case M.ServerInfo: {
         const proto = r.readBits(16);
-        r.skip(32 + 1 + 1 + 32 + 16);
-        r.skip(proto > 17 ? 128 : 32);
+        r.skip(32 + 1 + 1 + 32 + 16); // server count, HLTV, dedicated, client CRC, max classes
+        // the map file: CRC32 (protocol ≤ 17) or MD5 (newer)
+        let mapCrc = 0, mapMd5 = '';
+        if (proto > 17) { for (let i = 0; i < 16; i++) mapMd5 += r.readBits(8).toString(16).padStart(2, '0'); } else mapCrc = r.readBits(32) >>> 0;
         r.skip(8);
         p.maxClients = r.readBits(8);
         const ti = r.readF32();
@@ -168,6 +170,8 @@ class Legacy {
         const info = p.b.info;
         info.tickRate = Math.round(1 / p.tickInterval);
         if (host && !info.server) info.server = host;
+        if (mapCrc) info.mapCrc = mapCrc;
+        if (mapMd5 && !/^0+$/.test(mapMd5)) info.mapMd5 = mapMd5;
         return true;
       }
       case M.SendTable: { r.skip(1); const n = r.readBits(16); r.skip(n); return true; }
@@ -246,10 +250,11 @@ class Legacy {
         r.skip(MAX_EDICT_BITS);
         const isDelta = r.readBit();
         if (isDelta) r.skip(32);
-        r.skip(1);
+        const baseline = r.readBit();
         const updated = r.readBits(MAX_EDICT_BITS);
         const len = r.readBits(20);
-        r.skip(1);
+        const updateBaseline = r.readBit();
+        this.p.beginEntities(baseline ? 1 : 0, !!updateBaseline, !!isDelta);
         this.packetEntities(r.sub(len), updated, isDelta);
         return true;
       }
@@ -382,7 +387,9 @@ class Legacy {
       } else if (kind === 2) {
         const cls = r.readBits(p.classBits);
         const serial = r.readBits(10);
-        p.applyUpdate(p.createEntity(idx, cls, serial), r);
+        const e = p.createEntity(idx, cls, serial);
+        p.applyUpdate(e, r);
+        p.entityEntered(e);
       } else if (kind === 3) {
         p.deleteEntity(idx);
       } else {

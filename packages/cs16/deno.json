@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/cs16",
+  "version": "0.2.0",
+  "description": "gdr: Counter-Strike 1.6 and Condition Zero (GoldSrc HLDEMO)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

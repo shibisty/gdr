@@ -1,9 +1,9 @@
 // Counter-Strike on Source 1 (CS:GO and CS:S): weapons on the ground, full inventories and grenade projectiles.
 // Weapons are found by their owner handle (m_hOwner), which is sent to every client, unlike m_hMyWeapons (local data in CS:S).
 
-import { itemDefName, type GrenadeKind } from '@gdrjs/core';
-import type { Entity, Source1Parser } from '../parser';
-import type { ServerClass } from '../sendtables';
+import type { GrenadeKind } from '@gdrjs/core';
+import { itemDefName } from '@gdrjs/cstrike';
+import type { Entity, ServerClass, Source1Parser } from '@gdrjs/source1';
 
 const ORIGIN: Record<string, string> = { m_cellbits: 'cb', m_cellX: 'cx', m_cellY: 'cy', m_cellZ: 'cz', m_vecOrigin: 'org' };
 export const WEAPON_WATCH: Record<string, string> = {

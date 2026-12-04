@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/quake",
+  "version": "0.2.0",
+  "description": "gdr: Quake demos (.dem): NetQuake protocol 15, FitzQuake 666, RMQ 999",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

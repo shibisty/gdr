@@ -1,6 +1,6 @@
 {
   "name": "@gdrjs/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: core (bit/byte readers, protobuf, snappy, replay model, engine registry)",
   "keywords": [
     "gdr",
@@ -52,7 +52,8 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@gdrjs/test-utils": "^0.1.0"
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/cstrike": "^0.2.0"
   },
   "publishConfig": {
     "access": "public"

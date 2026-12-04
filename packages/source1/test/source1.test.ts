@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BitReader, PF } from '@gdrjs/core';
-import { source1Engine, Source1Parser, csgoGame } from '@gdrjs/source1';
+import { Source1Parser } from '@gdrjs/source1';
+import { csgoGame } from '@gdrjs/csgo';
+import { source1Engine } from '@gdrjs/all';
 import { BitWriter } from '@gdrjs/test-utils/bits';
 import { readSample, samplePath } from '@gdrjs/test-utils/samples';
 import { readBitCoord, readBitCoordMP, floatDecoder } from '../src/props';
@@ -83,6 +85,26 @@ describe('real Source 1 demos', () => {
     expect(r.players.length).toBe(1);
     expect(r.bounds.max[0] - r.bounds.min[0]).toBeGreaterThan(2000);
     expect(r.warnings.filter((w) => !w.startsWith('unknown message'))).toEqual([]);
+  });
+  const legacy = samplePath(/csgo-legacy-1\.38\.8\.1-de_dust2-bots\.dem$/);
+  it.skipIf(!legacy)('CS:GO Legacy, recorded by a player mid-round: entity baselines keep the teams; the map CRC', () => {
+    const r = source1Engine.parse(readSample(/csgo-legacy-1\.38\.8\.1-de_dust2-bots\.dem$/)!);
+    expect(r.info).toMatchObject({ game: 'csgo', map: 'de_dust2', netProtocol: 13881, mapCrc: 0x8894a0be });
+    // T bots that left the recorder's view and came back: their team comes from the entity baseline
+    const t = r.players.filter((p) => p.team === 2).map((p) => p.name).sort();
+    expect(t).toEqual(['Graham', 'Larry', 'Lester', 'Ryan', 'Yuri']);
+    expect(r.players.filter((p) => p.team === 3)).toHaveLength(5);
+    // pitch comes as 0..360 on the wire; looking up must be negative, not ~350
+    let up = 0;
+    for (const tr of r.tracks) for (const p of tr.pitch) { expect(Math.abs(p)).toBeLessThanOrEqual(90); if (p < -1) up++; }
+    expect(up).toBeGreaterThan(0);
+  });
+  const cssNew = samplePath(/css-steam-11003710-de_dust2\.dem$/);
+  it.skipIf(!cssNew)('CS:S today (Source 2013, network protocol 24): reads, map MD5', () => {
+    const r = source1Engine.parse(readSample(/css-steam-11003710-de_dust2\.dem$/)!);
+    expect(r.info).toMatchObject({ game: 'css', map: 'de_dust2', demoProtocol: 3, netProtocol: 24, mapMd5: '5764d7bda143721dc004a33ea0efcf4f' });
+    expect(r.warnings).toEqual([]);
+    expect(r.players.find((p) => p.name === 'Ducky')?.team).toBe(2);
   });
   const css = samplePath(/auto-20080818-1128-de_dust2\.dem$/);
   it.skipIf(!css)('CS:S 2008 (network protocol 7): string tables, entities, rounds and kills', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@gdrjs/source2",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: Source 2 demos (PBDEMS2): Counter-Strike 2",
   "keywords": [
     "gdr",
@@ -38,11 +38,6 @@
       "gdr-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./cs2": {
-      "gdr-source": "./src/games/cs2.ts",
-      "types": "./dist/games/cs2.d.ts",
-      "import": "./dist/games/cs2.js"
     }
   },
   "main": "./dist/index.js",
@@ -56,10 +51,11 @@
     "build": "node ../../scripts/build-package.mjs"
   },
   "dependencies": {
-    "@gdrjs/core": "^0.1.0"
+    "@gdrjs/core": "^0.2.0"
   },
   "devDependencies": {
-    "@gdrjs/test-utils": "^0.1.0"
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/cs2": "^0.2.0"
   },
   "publishConfig": {
     "access": "public"

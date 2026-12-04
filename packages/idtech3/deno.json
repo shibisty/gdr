@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/idtech3",
+  "version": "0.2.0",
+  "description": "gdr: id Tech 3 demos (Quake III Arena, Team Arena, Quake Live): Huffman messages, snapshots, deltas",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

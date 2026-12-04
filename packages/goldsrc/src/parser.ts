@@ -1,6 +1,6 @@
 // GoldSrc demo parser: frames → server messages (svc_*) → delta-encoded entities and user messages → ReplayBuilder.
 
-import { BitReader, ByteReader, DemoError, PF, ReplayBuilder, Ticker, weaponName, type ParseOptions, type Replay } from '@gdrjs/core';
+import { BitReader, ByteReader, DemoError, PF, ReplayBuilder, Ticker, type ParseOptions, type Replay } from '@gdrjs/core';
 import { readDelta, readDeltaDescription, type DeltaState, type DeltaTable } from './delta';
 import { FrameType, HEADER_SIZE, NETMSG_INFO_SIZE, headerInfo, readDirectory, readHeader } from './demo';
 
@@ -35,6 +35,8 @@ export interface GoldSrcGame {
   userMessage(p: GoldSrcParser, name: string, r: ByteReader): void;
   /** called before each sample point */
   beforeSample?(p: GoldSrcParser): void;
+  /** weapon name from the weapon model name ("ak47" from models/p_ak47.mdl); default: the model name */
+  weaponName?(model: string): string;
 }
 
 export interface Slot {
@@ -42,6 +44,8 @@ export interface Slot {
   userid: number;
   hltv: boolean;
   name: string;
+  /** player model from the userinfo ("leet", "gign", "militia"…): the team when no TeamInfo came (POV demos) */
+  model?: string;
 }
 
 export class GoldSrcParser {
@@ -171,7 +175,9 @@ export class GoldSrcParser {
     if (id === undefined) return;
     const s = this.b.state(id);
     s.flags |= PF.Recorder;
-    if (!this.ents.has(this.playerNum + 1)) {
+    // the recorder's own entity often carries no origin (the client knows it from client data): the view is the truth
+    const own = this.ents.get(this.playerNum + 1);
+    if (!own || (!Number(own['origin[0]'] ?? 0) && !Number(own['origin[1]'] ?? 0))) {
       const v = this.recorderView;
       s.x = v.org[0]; s.y = v.org[1]; s.z = v.org[2] - 17;
       s.pitch = v.ang[0]; s.yaw = v.ang[1];
@@ -307,7 +313,10 @@ export class GoldSrcParser {
   }
 
   private serverInfo(r: ByteReader): void {
-    r.skip(4 + 4 + 4 + 16); // protocol, spawncount, map crc, client.dll hash
+    r.skip(4 + 4); // protocol, spawn count
+    // CRC of the map file, scrambled by the server with a one-byte key (COM_Munge3); the demo header keeps it plain
+    const crc = r.i32() >>> 0;
+    r.skip(16); // client.dll hash
     this.maxClients = r.u8();
     this.playerNum = r.u8();
     r.skip(1); // deathmatch / coop
@@ -318,6 +327,7 @@ export class GoldSrcParser {
     r.skip(1);
     const info = this.b.info;
     info.server = this.hosts.name;
+    if (crc && !info.mapCrc) info.mapCrcMunged = crc;
     info.extra = { ...info.extra, maxClients: this.maxClients };
     // new map in the same demo (changelevel): entity state starts over
     this.ents = new Map();
@@ -336,6 +346,7 @@ export class GoldSrcParser {
       if (old && !old.hltv) {
         const st = this.b.state(old.player);
         st.flags = 0;
+        st.team = 0; // gone: no longer on a team
         this.b.event({ type: 'player', action: 'disconnect', t: this.b.t, tick: this.b.tick, player: old.player });
       }
       this.slots[slot] = undefined;
@@ -355,7 +366,7 @@ export class GoldSrcParser {
     if (fresh || old?.player !== id) {
       this.b.event({ type: 'player', action: 'connect', t: this.b.t, tick: this.b.tick, player: id });
     }
-    this.slots[slot] = { player: id, userid, hltv: false, name };
+    this.slots[slot] = { player: id, userid, hltv: false, name, model: kv.model?.toLowerCase() };
     if (slot === this.playerNum && !this.b.info.client) this.b.info.client = name;
   }
 
@@ -573,7 +584,7 @@ export class GoldSrcParser {
       // "models/p_ak47.mdl" → ak47
       const wm = this.models[Number(e.weaponmodel ?? 0)];
       const m = wm ? /p_([\w]+)\.mdl$/i.exec(wm) : null;
-      s.weapon = m ? weaponName(m[1]!) : '';
+      s.weapon = m ? (this.game?.weaponName?.(m[1]!) ?? m[1]!.toLowerCase()) : '';
     }
   }
 

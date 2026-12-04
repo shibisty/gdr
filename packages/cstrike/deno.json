@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/cstrike",
+  "version": "0.2.0",
+  "description": "gdr: Counter-Strike helpers shared by the CS game layers (weapon names, Source game events, round end reasons)",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

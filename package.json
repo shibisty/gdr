@@ -1,8 +1,8 @@
 {
   "name": "gdr-monorepo",
   "private": true,
-  "version": "0.1.0",
-  "description": "gdr \u2014 Game Demo Reader: @gdrjs/* packages (core, goldsrc, source1, source2, all)",
+  "version": "0.2.0",
+  "description": "gdr — Game Demo Reader: @gdrjs/* packages (core, goldsrc, source1, source2, all)",
   "type": "module",
   "workspaces": [
     "packages/*"

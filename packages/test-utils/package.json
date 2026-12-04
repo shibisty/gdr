@@ -1,10 +1,17 @@
 {
   "name": "@gdrjs/test-utils",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "gdr: test helpers (bit writer, synthetic demos, sample paths)",
   "type": "module",
   "sideEffects": false,
   "private": true,
-  "exports": { "./*": { "gdr-source": "./src/*.ts", "default": "./src/*.ts" } },
-  "dependencies": { "@gdrjs/core": "^0.1.0" }
+  "exports": {
+    "./*": {
+      "gdr-source": "./src/*.ts",
+      "default": "./src/*.ts"
+    }
+  },
+  "dependencies": {
+    "@gdrjs/core": "^0.2.0"
+  }
 }

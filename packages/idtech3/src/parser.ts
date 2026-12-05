@@ -7,6 +7,7 @@
 import { DemoError, PF, ReplayBuilder, Ticker, type DemoInfo, type ParseOptions, type Replay, type TeamId } from '@gdrjs/core';
 import { fieldsFor, type NetField } from './fields';
 import { Q3Msg } from './msg';
+import { EVENT_SOUND, FIRE_SOUND, IMPACT_SOUND, itemName, type EvKind } from './sounds';
 
 export const SVC: Readonly<Record<'bad' | 'nop' | 'gamestate' | 'configstring' | 'baseline' | 'serverCommand' | 'download' | 'snapshot' | 'EOF' | 'extension' | 'voip', number>> = { bad: 0, nop: 1, gamestate: 2, configstring: 3, baseline: 4, serverCommand: 5, download: 6, snapshot: 7, EOF: 8, extension: 9, voip: 10 };
 const GENTITYNUM_BITS = 10;
@@ -16,7 +17,10 @@ const PACKET_BACKUP = 32;
 const FLOAT_INT_BITS = 13, FLOAT_INT_BIAS = 1 << (FLOAT_INT_BITS - 1);
 /** entity types shared by all id Tech 3 games */
 export const ET: Readonly<Record<'GENERAL' | 'PLAYER' | 'ITEM' | 'MISSILE' | 'EVENTS', number>> = { GENERAL: 0, PLAYER: 1, ITEM: 2, MISSILE: 3, EVENTS: 13 };
-const EF_DEAD = 1;
+const EF_DEAD = 1, EF_FIRING = 0x100;
+const TR = { STATIONARY: 0, INTERPOLATE: 1, LINEAR: 2, LINEAR_STOP: 3, SINE: 4, GRAVITY: 5 };
+/** how far the lightning gun reaches (LIGHTNING_RANGE) */
+const LIGHTNING_RANGE = 768;
 const EV_EVENT_BITS = 0x300;
 
 /** an entity or player state: field name → value (floats as numbers) */
@@ -30,8 +34,12 @@ export interface IdTech3Game {
   match(protocol: number, serverInfo: Record<string, string>): number;
   /** configstring slots */
   cs: { players: number; scores1: number; scores2: number; levelStartTime: number };
-  /** event numbers (entity_event_t) */
-  ev: { obituary: number; fireWeapon: number; itemPickup?: number };
+  /** event numbers (entity_event_t): obituaries and shots, and the ones with sounds and pictures (see `Q3_EVENTS`) */
+  ev: { obituary: number; fireWeapon: number; itemPickup?: number } & Partial<Record<EvKind, number>>;
+  /** configstring of sound index 1 minus 1 (CS_SOUNDS: 288 in Quake III; Quake Live counts from 274 − 1) */
+  csSounds?: number;
+  /** bg_itemlist class names by item number (EV_ITEM_PICKUP carries the number) */
+  items?: readonly string[];
   /** means of death by number */
   mods: readonly string[];
   /** weapons by number */
@@ -76,6 +84,7 @@ export class IdTech3Parser {
 
   constructor(private readonly data: Uint8Array, private readonly games: readonly IdTech3Game[], private readonly fileProtocol = 0, opts: ConstructorParameters<typeof ReplayBuilder>[1] = {}) {
     this.b = new ReplayBuilder(baseInfo(fileProtocol), opts);
+    this.b.detectTeleports = true;
     if (fileProtocol) this.setProtocol(fileProtocol);
   }
 
@@ -191,6 +200,9 @@ export class IdTech3Parser {
     if (!name) return;
     const id = this.b.player(`c:${slot}`, { name, bot: v.skill !== undefined || undefined });
     this.slotIds[slot] = id;
+    // the model names the folder of the player's own sounds (sarge/default → sound/player/sarge/)
+    const model = (v.model ?? '').split('/')[0]!.toLowerCase();
+    if (model) this.slotModel[slot] = model;
     this.b.players[id]!.team = this.team(Number(v.t ?? 0));
   }
 
@@ -325,6 +337,41 @@ export class IdTech3Parser {
     this.events(snap);
     this.playerEvents(snap);
     this.sample(snap);
+    this.missiles(snap);
+  }
+
+  /** projectiles (ET_MISSILE): their trajectory at the snapshot time */
+  private missiles(s: Snapshot): void {
+    const g = this.game, b = this.b;
+    if (!g) return;
+    const open = new Set<string>();
+    for (const [n, e] of s.ents) {
+      const type = e.eType ?? 0;
+      if (type === ET.PLAYER && n < 64 && (e.eFlags ?? 0) & EF_FIRING && g.weapons[e.weapon ?? 0] === 'lightning') this.beam(n, e);
+      if (type !== ET.MISSILE) continue;
+      const w = g.weapons[e.weapon ?? 0] ?? '';
+      if (!w) continue;
+      const key = `e:${n}`;
+      open.add(key);
+      const p = trajectory(e, s.serverTime);
+      b.missile(key, w, undefined, p[0], p[1], p[2]);
+    }
+    for (const k of b.missileKeys()) if (!open.has(k)) b.missileGone(k);
+  }
+
+  /** the lightning gun's beam while it fires: from the eyes along the view, as far as it reaches */
+  private beam(n: number, e: State): void {
+    const id = this.slotIds[n];
+    if (id === undefined) return;
+    const st = this.b.state(id);
+    const yaw = (st.yaw * Math.PI) / 180, pitch = (st.pitch * Math.PI) / 180;
+    const from: [number, number, number] = [st.x, st.y, st.z + 20];
+    const to: [number, number, number] = [
+      from[0] + Math.cos(yaw) * Math.cos(pitch) * LIGHTNING_RANGE,
+      from[1] + Math.sin(yaw) * Math.cos(pitch) * LIGHTNING_RANGE,
+      from[2] - Math.sin(pitch) * LIGHTNING_RANGE,
+    ];
+    this.b.tracer(id, 'lightning', from, to);
   }
 
   /** entity events new in this snapshot: temp event entities that just appeared, players' event changes */
@@ -371,10 +418,93 @@ export class IdTech3Parser {
       b.kill(target, attacker, g.mods[mod] ?? `mod${mod}`);
       return;
     }
+    const at = evPos(e);
+    const who = n < 64 ? this.slotIds[n] : undefined;
     if (ev === g.ev.fireWeapon && n < 64) {
-      const id = this.slotIds[n];
-      if (id !== undefined) b.event({ type: 'shot', t: b.t, tick: b.tick, player: id, weapon: g.weapons[e.weapon ?? 0] ?? '', pos: b.pos(id) });
+      const w = g.weapons[e.weapon ?? 0] ?? '';
+      if (who !== undefined) b.event({ type: 'shot', t: b.t, tick: b.tick, player: who, weapon: w, pos: b.pos(who) });
+      const snd = FIRE_SOUND[w];
+      if (snd) this.sound(snd, n, b.pos(who) ?? at);
+      return;
     }
+    const kind = this.evKind(ev);
+    if (!kind) return;
+    switch (kind) {
+      case 'itemPickup': {
+        const cls = g.items?.[e.eventParm ?? 0];
+        if (who !== undefined && cls) b.event({ type: 'pickup', t: b.t, tick: b.tick, player: who, item: itemName(cls), pos: at });
+        this.sound(EVENT_SOUND.itemPickup!, n, at);
+        return;
+      }
+      case 'footstep': case 'footstepMetal': {
+        const k = 1 + ((this.snap?.serverTime ?? 0) / 50 + n) % 4 | 0;
+        this.sound(kind === 'footstep' ? `sound/player/footsteps/step${k}.wav` : `sound/player/footsteps/clank${k}.wav`, n, at, 0.6);
+        return;
+      }
+      case 'generalSound': case 'globalSound': case 'globalTeamSound': {
+        const name = this.configStrings[(g.csSounds ?? 288) + (e.eventParm ?? 0)];
+        if (name) this.sound(name, n, kind === 'generalSound' ? at : undefined);
+        return;
+      }
+      case 'pain': {
+        const hp = e.eventParm ?? 100;
+        this.sound(`*pain${hp < 25 ? 25 : hp < 50 ? 50 : hp < 75 ? 75 : 100}_1.wav`, n, at);
+        return;
+      }
+      case 'missileHit': case 'missileMiss': case 'missileMissMetal': {
+        const snd = IMPACT_SOUND[g.weapons[e.weapon ?? 0] ?? ''];
+        if (snd) this.sound(snd, n, at);
+        return;
+      }
+      case 'bulletHitWall': case 'bulletHitFlesh': {
+        // otherEntityNum shoots; the bullet ends here
+        const shooter = e.otherEntityNum !== undefined && e.otherEntityNum < 64 ? this.slotIds[e.otherEntityNum] : undefined;
+        if (shooter !== undefined) {
+          const st = b.state(shooter);
+          b.tracer(shooter, st.weapon || 'machinegun', [st.x, st.y, st.z + 20], at);
+        }
+        if (kind === 'bulletHitWall') this.sound(`sound/weapons/machinegun/ric${1 + ((e.eventParm ?? 0) % 3)}.wav`, n, at, 0.5);
+        return;
+      }
+      case 'railTrail': {
+        const from: [number, number, number] = [e['origin2[0]'] ?? at[0], e['origin2[1]'] ?? at[1], e['origin2[2]'] ?? at[2]];
+        const c = e.clientNum;
+        b.tracer(c !== undefined && c < 64 ? this.slotIds[c] : undefined, 'railgun', from, at);
+        return;
+      }
+      case 'shotgun': {
+        // origin2 is the aim (forward × 4096 from the muzzle); the pellets spread client-side: a line along the aim
+        const c = e.otherEntityNum;
+        const d = [e['origin2[0]'] ?? 0, e['origin2[1]'] ?? 0, e['origin2[2]'] ?? 0], l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
+        const r = 1000 / l;
+        b.tracer(c !== undefined && c < 64 ? this.slotIds[c] : undefined, 'shotgun', at, [at[0] + d[0]! * r, at[1] + d[1]! * r, at[2] + d[2]! * r]);
+        return;
+      }
+      default: {
+        const snd = EVENT_SOUND[kind];
+        if (snd) this.sound(snd, n, at);
+      }
+    }
+  }
+
+  private evMap: Map<number, EvKind> | null = null;
+  private evKind(ev: number): EvKind | undefined {
+    if (!this.evMap) {
+      this.evMap = new Map();
+      for (const [k, v] of Object.entries(this.game!.ev)) if (typeof v === 'number') this.evMap.set(v, k as EvKind);
+    }
+    return this.evMap.get(ev);
+  }
+
+  /** the player models of the slots: their own sounds */
+  private readonly slotModel: string[] = [];
+
+  /** a sound made by entity n ('*' sounds: the player model's own); "sound/" is left out of the name */
+  private sound(file: string, n: number, at: [number, number, number] | undefined, volume?: number): void {
+    const who = n < 64 ? this.slotIds[n] : undefined;
+    let name = file.startsWith('*') ? `sound/player/${this.slotModel[n] ?? 'sarge'}/${file.slice(1)}` : file;
+    name = name.toLowerCase().replace(/^sound\//, '');
+    this.b.sound(name, at, who, volume);
   }
 
   private sample(s: Snapshot): void {
@@ -422,6 +552,28 @@ export class IdTech3Parser {
       if (Number.isFinite(s2)) this.b.score(3, s2, 'Blue');
     }
   }
+}
+
+/** where an event happened: the entity's position, or the player state's origin */
+function evPos(e: State): [number, number, number] {
+  if (e['pos.trBase[0]'] !== undefined || e['pos.trBase[1]'] !== undefined) return [e['pos.trBase[0]'] ?? 0, e['pos.trBase[1]'] ?? 0, e['pos.trBase[2]'] ?? 0];
+  return [e['origin[0]'] ?? 0, e['origin[1]'] ?? 0, e['origin[2]'] ?? 0];
+}
+
+/** BG_EvaluateTrajectory: the position of an entity at a server time (ms) */
+export function trajectory(e: State, time: number): [number, number, number] {
+  const base = [e['pos.trBase[0]'] ?? 0, e['pos.trBase[1]'] ?? 0, e['pos.trBase[2]'] ?? 0] as [number, number, number];
+  const d = [e['pos.trDelta[0]'] ?? 0, e['pos.trDelta[1]'] ?? 0, e['pos.trDelta[2]'] ?? 0];
+  const type = e['pos.trType'] ?? 0, t0 = e['pos.trTime'] ?? 0;
+  let dt = (time - t0) / 1000;
+  if (type === TR.LINEAR_STOP) { const dur = (e['pos.trDuration'] ?? 0) / 1000; if (dt > dur) dt = dur; }
+  if (dt < 0) dt = 0;
+  if (type === TR.LINEAR || type === TR.LINEAR_STOP) return [base[0] + d[0]! * dt, base[1] + d[1]! * dt, base[2] + d[2]! * dt];
+  if (type === TR.GRAVITY) {
+    const g = e['pos.gravity'] || 800;
+    return [base[0] + d[0]! * dt, base[1] + d[1]! * dt, base[2] + d[2]! * dt - 0.5 * g * dt * dt];
+  }
+  return base;
 }
 
 const wrap180 = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180;

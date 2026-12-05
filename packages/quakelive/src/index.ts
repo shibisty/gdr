@@ -14,14 +14,17 @@
  */
 
 import type { DemoEngine } from '@gdrjs/core';
-import { createIdTech3Engine, type IdTech3Game } from '@gdrjs/idtech3';
+import { createIdTech3Engine, QL_ITEMS, QL_EVENTS, type IdTech3Game } from '@gdrjs/idtech3';
 
 export const quakeLiveGame: IdTech3Game = {
   id: 'quakelive',
   title: 'Quake Live',
   match: (protocol) => (protocol >= 73 ? 1 : 0),
   cs: { players: 529, scores1: 6, scores2: 7, levelStartTime: 13 },
-  ev: { obituary: 57, fireWeapon: 20, itemPickup: 15 },
+  // obituary 58 (wolfcamql bg_public.h: 57 is EV_DROWN)
+  ev: { ...QL_EVENTS, obituary: 58, fireWeapon: 20, itemPickup: 15 },
+  csSounds: 273,
+  items: QL_ITEMS,
   mods: [
     'unknown', 'shotgun', 'gauntlet', 'machinegun', 'grenade_launcher', 'grenade_launcher', 'rocket_launcher', 'rocket_launcher',
     'plasmagun', 'plasmagun', 'railgun', 'lightning', 'bfg', 'bfg', 'water', 'slime', 'lava', 'crush', 'telefrag', 'falling',

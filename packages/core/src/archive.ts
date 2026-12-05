@@ -84,7 +84,7 @@ export function zipEntries(b: Uint8Array): ArchiveEntry[] {
 export async function unpackDemo(data: Uint8Array, name = ''): Promise<{ data: Uint8Array; name: string; packed: boolean }> {
   if (isZip(data)) {
     const list = zipEntries(data);
-    const pick = list.find((e) => /\.dem$/i.test(e.name)) ?? (list.length === 1 ? list[0] : undefined);
+    const pick = list.find((e) => /\.(dem|dm2|dm_\d+|mvd|qwd)$/i.test(e.name)) ?? (list.length === 1 ? list[0] : undefined);
     if (!pick) throw new DemoError('zip: no .dem inside', 'format');
     return { data: await pick.read(), name: pick.name, packed: true };
   }

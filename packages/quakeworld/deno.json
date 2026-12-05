@@ -1,0 +1,19 @@
+{
+  "name": "@gdrjs/quakeworld",
+  "version": "0.2.0",
+  "description": "gdr: QuakeWorld demos (.mvd, .qwd): mvdsv / KTX multi-view demos and client demos",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src",
+      "README.md",
+      "LICENSE"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # gdr — Game Demo Reader
 
-Readers for **GoldSrc**, **Source 1**, **Source 2** and **id Tech** (Quake, Quake II, Quake III Arena / Team Arena,
+Readers for **GoldSrc**, **Source 1**, **Source 2** and **id Tech** (Quake, QuakeWorld, Quake II, Quake III Arena / Team Arena,
 Quake Live) demo files in TypeScript: no dependencies, no `eval`, no code generation — they run in browsers, Web Workers,
 MV3 browser extensions, Node, Deno and Bun. A demo becomes a **replay**: players, per-tick tracks (position, view angles,
 health, armor, money, weapon, stance), events (kills, damage, bomb, flags, grenades, flash blindness, shots, pickups,
@@ -25,7 +25,8 @@ with no game modules still gives players, positions and the header.
 | [`@gdrjs/csgo`](packages/csgo) | game | Counter-Strike: Global Offensive (Source 1) |
 | [`@gdrjs/cs2`](packages/cs2) | game | Counter-Strike 2 (Source 2) |
 | [`@gdrjs/quake`](packages/quake) | engine + game | Quake `.dem`: NetQuake 15, FitzQuake 666, RMQ 999 |
-| [`@gdrjs/quake2`](packages/quake2) | engine + game | Quake II `.dm2`: protocols 26–34 |
+| [`@gdrjs/quakeworld`](packages/quakeworld) | engine + game | QuakeWorld `.mvd` (mvdsv / KTX, every player) and `.qwd` |
+| [`@gdrjs/quake2`](packages/quake2) | engine + game | Quake II `.dm2`: protocols 26–34 and the 2023 re-release (2022) |
 | [`@gdrjs/quake3`](packages/quake3) | game | Quake III Arena and Team Arena (id Tech 3) |
 | [`@gdrjs/quakelive`](packages/quakelive) | game | Quake Live (id Tech 3) |
 | [`@gdrjs/all`](packages/all) | — | every engine with every game in `allEngines`, with `@gdrjs/core` and `@gdrjs/cstrike` re-exported |
@@ -51,9 +52,11 @@ replay.info;      // game, map, server, duration, tick rate, protocols
 replay.players;   // names, SteamIDs, teams
 replay.frames;    // sample times (sampleRate per second)
 replay.tracks;    // per player and sample: x/y/z, yaw/pitch, hp, armor, money, weapon, PF flags (alive, bomb, ducking, in the air…)
-replay.events;    // kills, damage, rounds, bomb, grenades, blindness, shots, chat
+replay.events;    // kills, damage, rounds, bomb, grenades, blindness, shots, chat;
+                  // Quake games also: every game sound (sample name, position, player), teleports, shot tracers
 replay.rounds;    // start, end, winner, reason, score
 replay.grenades;  // thrown grenades with their flight paths and effect times
+replay.missiles;  // Quake games: rockets, grenades, nails, plasma with their paths and owners
 replay.items;     // weapons on the ground
 replay.inventory; // per player: inventory changes (CS:GO, CS2, CS:S)
 replay.steps;     // footsteps, jumps and landings (time, player, kind), derived from movement

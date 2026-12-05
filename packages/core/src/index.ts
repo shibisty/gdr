@@ -23,11 +23,12 @@ export { DemoError, type DemoErrorCode } from './errors';
 export { PbReader, pbDecode, type PbSchema, type PbKind, type PbScalar } from './proto';
 export { snappyDecompress, snappyUncompressedLength } from './snappy';
 export { bunzip2 } from './bzip2';
+export { inflateSync } from './inflate';
 export { unpackDemo, zipEntries, isZip, isGzip, isBzip2, type ArchiveEntry } from './archive';
 export {
   ReplayBuilder, frameAt, teamNameAt, lerpAngle, inventoryAt, grenadeAt, stepIndex, PF, STEP, Team,
-  type Replay, type ReplayGrenade, type ReplayItem, type InventoryChange, type GrenadeKind, type DemoInfo, type EngineId, type ReplayPlayer, type PlayerTrack, type ReplayFrames, type ReplayEvent,
-  type Round, type TeamInfo, type TeamNameChange, type TeamId, type PlayerState, type BuilderOptions, type Vec3,
+  type Replay, type ReplayGrenade, type ReplayMissile, type ReplayItem, type InventoryChange, type GrenadeKind, type DemoInfo, type EngineId, type ReplayPlayer, type PlayerTrack, type ReplayFrames, type ReplayEvent,
+  type Round, type TeamInfo, type TeamNameChange, type ScoreChange, type FragChange, type TeamId, type PlayerState, type BuilderOptions, type Vec3,
 } from './replay';
 export { detectEngine, parseDemo, readDemoInfo, startsWith, Ticker, type DemoEngine, type ParseOptions } from './engine';
 export { readObituary, type Obituary, type ObituaryTable, type NameAt } from './obituary';

@@ -3,8 +3,9 @@
 //   i32 length, f32 × 3 view angles of the recording client, `length` bytes of server messages.
 // Every block is one server frame. Entities that are not in a frame are out of the client's view.
 
-import { ByteReader, DemoError, PF, ReplayBuilder, Ticker, type TeamId, type DemoInfo, type ParseOptions, type Replay } from '@gdrjs/core';
+import { ByteReader, DemoError, PF, ReplayBuilder, Ticker, type TeamId, type DemoInfo, type ParseOptions, type Replay, type ReplayEvent } from '@gdrjs/core';
 import { obituary } from './obituary';
+import { HITSCAN, MISSILE_MODELS, PICKUP_SOUNDS, SHOT_SOUNDS, armorName, itemsOf } from './weapons';
 
 export const PROTOCOL: { readonly NetQuake: 15; readonly Fitz: 666; readonly RMQ: 999 } = { NetQuake: 15, Fitz: 666, RMQ: 999 };
 
@@ -96,6 +97,7 @@ export class QuakeParser {
 
   constructor(private readonly data: Uint8Array, opts: BuilderOptions_ = {}) {
     this.b = new ReplayBuilder(baseInfo(), opts);
+    this.b.detectTeleports = true;
   }
 
   /** whole file */
@@ -192,9 +194,14 @@ export class QuakeParser {
       case SVC.sound: this.sound(r); return;
       case SVC.stopsound: r.u16(); return;
       case SVC.updatename: { const i = r.u8(); this.names[i] = r.cstring(); this.client(i); return; }
-      case SVC.updatefrags: { const i = r.u8(); this.frags[i] = r.i16(); this.client(i); return; }
+      case SVC.updatefrags: { const i = r.u8(); this.frags[i] = r.i16(); this.client(i); b.frags(this.playerOf(i), this.frags[i]!); return; }
       case SVC.updatecolors: { const i = r.u8(); this.colors[i] = r.u8(); this.client(i); return; }
-      case SVC.particle: this.coords(r); r.skip(3 + 2); return;
+      case SVC.particle: {
+        // blood (colour 73) is where a pellet hit someone
+        const at = this.coords(r); r.skip(3 + 1); const color = r.u8(); // dir, count, colour
+        if (color === 73 && this.shooters.length) this.pellet(at);
+        return;
+      }
       case SVC.spawnbaseline: { const n = r.u16(); this.baselines.set(n, this.baseline(r, 0)); return; }
       case SVC.spawnbaseline2: { const n = r.u16(); const bits = r.u8(); this.baselines.set(n, this.baseline(r, bits)); return; }
       case SVC.spawnstatic: this.baseline(r, 0); return;
@@ -319,18 +326,70 @@ export class QuakeParser {
 
   private sound(r: ByteReader): void {
     const mask = r.u8();
-    if (mask & 1) r.u8(); // volume
+    const vol = mask & 1 ? r.u8() / 255 : 1;
     if (mask & 2) r.u8(); // attenuation
-    if (this.fitz() && mask & 8) { r.u16(); r.u8(); } else r.u16(); // entity / channel
-    if (this.fitz() && mask & 16) r.u16(); else r.u8(); // sound index
-    this.coords(r);
+    let ent: number;
+    if (this.fitz() && mask & 8) { ent = r.u16(); r.u8(); } else ent = r.u16() >> 3; // entity / channel
+    const idx = this.fitz() && mask & 16 ? r.u16() : r.u8();
+    const pos = this.coords(r);
+    const name = (this.sounds[idx] ?? '').toLowerCase();
+    if (!name) return;
+    const b = this.b;
+    const player = ent >= 1 && ent <= this.maxClients ? this.playerOf(ent - 1) : undefined;
+    b.sound(name, pos, player, vol);
+    const item = PICKUP_SOUNDS[name];
+    if (item && player !== undefined) {
+      const e: Extract<ReplayEvent, { type: 'pickup' }> = { type: 'pickup', t: b.t, tick: b.tick, player, item, pos };
+      b.event(e);
+      this.lastPickup = e;
+      // the armour value of the recorder tells which armour it was (the next frame has it)
+      if (item === 'armor' && ent === this.viewEntity) this.armorPick = { e, t: b.t };
+    }
+    const weapon = SHOT_SOUNDS[name];
+    if (weapon && player !== undefined) {
+      b.event({ type: 'shot', t: b.t, tick: b.tick, player, weapon, pos: b.pos(player) ?? pos });
+      if (HITSCAN.has(weapon)) this.shooters.push({ player, t: b.t, weapon });
+    }
+  }
+
+  /** the last pickup from an item sound (the recorder's "You got …" message is the same pickup) */
+  private lastPickup: Extract<ReplayEvent, { type: 'pickup' }> | null = null;
+  private armorPick: { e: Extract<ReplayEvent, { type: 'pickup' }>; t: number } | null = null;
+
+  /** shotgun shots of the last moments: the impact puffs that follow are their pellets */
+  private shooters: { player: number; t: number; weapon: string }[] = [];
+
+  /** a tracer from the shooter whose aim fits the impact point best */
+  private pellet(at: [number, number, number]): void {
+    const b = this.b;
+    this.shooters = this.shooters.filter((s) => b.t - s.t < 0.1);
+    let best: { player: number; weapon: string } | undefined, bd = 0.85;
+    for (const s of this.shooters) {
+      const st = b.state(s.player);
+      if (!(st.flags & PF.Present)) continue;
+      const dx = at[0] - st.x, dy = at[1] - st.y, dz = at[2] - st.z - 22, l = Math.hypot(dx, dy, dz) || 1;
+      const yaw = (st.yaw * Math.PI) / 180, pitch = (-st.pitch * Math.PI) / 180;
+      const dot = (dx * Math.cos(yaw) * Math.cos(pitch) + dy * Math.sin(yaw) * Math.cos(pitch) + dz * Math.sin(pitch)) / l;
+      if (dot > bd) { bd = dot; best = s; }
+    }
+    if (!best) return;
+    const st = b.state(best.player);
+    b.tracer(best.player, best.weapon, [st.x, st.y, st.z + 22], at);
   }
 
   private tempEntity(r: ByteReader): void {
     const type = r.u8();
     switch (type) {
-      case 5: case 6: case 9: case 13: r.u16(); this.coords(r); this.coords(r); return; // beams: entity, start, end
+      case 5: case 6: case 9: case 13: { // beams: entity, start, end (6: the lightning gun)
+        const ent = r.u16(), from = this.coords(r), to = this.coords(r);
+        if (type === 5 || type === 6) {
+          const player = ent >= 1 && ent <= this.maxClients ? this.playerOf(ent - 1) : undefined;
+          this.b.tracer(player, 'lightning', from, to);
+        }
+        return;
+      }
       case 12: this.coords(r); r.skip(2); return; // explosion2: color start, count
+      case 2: this.pellet(this.coords(r)); return; // gunshot (a pellet hit a wall)
       default:
         if (type > 15) throw new DemoError(`unknown temp entity ${type}`, 'data');
         this.coords(r);
@@ -385,6 +444,9 @@ export class QuakeParser {
     const pick = /^You (?:got|get|receive|found) (?:the |a |an )?(.+?)[.!]?$/i.exec(clean);
     if (pick) {
       const id = this.playerOf(this.viewEntity - 1);
+      // the item sound came first: the same pickup
+      const lp = this.lastPickup;
+      if (lp && lp.player === id && b.t - lp.t < 0.3) return;
       b.event({ type: 'pickup', t: b.t, tick: b.tick, player: id, item: pick[1]!.toLowerCase(), pos: b.pos(id) });
       return;
     }
@@ -411,6 +473,14 @@ export class QuakeParser {
   /** end of a server frame: player states from the entities sent in it */
   private sampleFrame(): void {
     const b = this.b;
+    if (this.armorPick && b.t - this.armorPick.t >= 0.05) { this.armorPick.e.item = armorName(this.stats[4]!); this.armorPick = null; }
+    // projectiles: entities with a missile model sent in this frame
+    for (const [num, e] of this.ents) {
+      const key = `m:${num}`;
+      const w = e.seen === this.block ? MISSILE_MODELS[(this.models[e.model] ?? '').toLowerCase()] : undefined;
+      if (w) b.missile(key, w, undefined, e.origin[0], e.origin[1], e.origin[2]);
+      else b.missileGone(key);
+    }
     for (let slot = 0; slot < this.maxClients; slot++) {
       const id = this.playerIds[slot];
       if (id === undefined) continue;
@@ -435,6 +505,7 @@ export class QuakeParser {
         s.armor = Math.max(0, Math.min(255, this.stats[4]!));
         s.weapon = this.weapon();
         if (s.hp > 0 && f & PF.Present) f |= PF.Alive; else f &= ~PF.Alive;
+        b.inventory(id, f & PF.Alive ? itemsOf(this.items) : []);
       } else s.hp = f & PF.Alive ? 100 : 0;
       s.team = this.team(slot);
       b.players[id]!.team = s.team;

@@ -25,6 +25,7 @@
     "./packages/quake2",
     "./packages/quake3",
     "./packages/quakelive",
+    "./packages/quakeworld",
     "./packages/source1",
     "./packages/source2"
   ]

@@ -2,7 +2,7 @@
 // Engines fill it through ReplayBuilder; the viewer only reads Replay.
 
 /** demo format families: Valve engines and id Tech (Quake 1, Quake 2, id Tech 3 = Quake 3 / Team Arena / Quake Live, id Tech 4 = Quake 4) */
-export type EngineId = 'goldsrc' | 'source1' | 'source2' | 'quake' | 'quake2' | 'idtech3' | 'idtech4';
+export type EngineId = 'goldsrc' | 'source1' | 'source2' | 'quake' | 'quakeworld' | 'quake2' | 'idtech3' | 'idtech4';
 
 export interface DemoInfo {
   engine: EngineId;
@@ -104,7 +104,16 @@ export type ReplayEvent =
   | (EventBase & { type: 'pickup'; player?: number; item: string; pos?: Vec3 })
   /** capture-the-flag: a flag taken, dropped, returned or captured; `team` owns the flag */
   | (EventBase & { type: 'flag'; action: 'taken' | 'dropped' | 'returned' | 'captured'; team: TeamId; player?: number; pos?: Vec3 })
-  | (EventBase & { type: 'text'; text: string });
+  | (EventBase & { type: 'text'; text: string })
+  /**
+   * a sound the game played (Quake games record them): `name` is the sample path without "sound/", e.g.
+   * "weapons/rocket1i.wav"; `player` is the player that made it; not shown in event lists
+   */
+  | (EventBase & { type: 'sound'; name: string; pos?: Vec3; player?: number; volume?: number })
+  /** a player went through a teleporter (a jump across the map between two moments while alive); not shown in event lists */
+  | (EventBase & { type: 'teleport'; player: number; from: Vec3; to: Vec3 })
+  /** the path of an instant-hit shot (a shotgun pellet, a lightning bolt, a rail); not shown in event lists */
+  | (EventBase & { type: 'tracer'; player?: number; weapon: string; from: Vec3; to: Vec3 });
 
 export type GrenadeKind = 'he' | 'flash' | 'smoke' | 'molotov' | 'decoy';
 
@@ -123,6 +132,17 @@ export interface ReplayGrenade {
   /** effect window (smoke cloud, fire) when the demo tells it apart from the projectile */
   effectStart?: number;
   effectEnd?: number;
+}
+
+/** a flying projectile of a weapon (a rocket, a grenade, a nail, a plasma ball): its path, from launch to impact */
+export interface ReplayMissile {
+  /** the weapon that fired it (rocket_launcher, grenade_launcher, nailgun, …) */
+  weapon: string;
+  owner?: number;
+  t0: number;
+  t1: number;
+  /** points: t, x, y, z repeated */
+  path: Float32Array;
 }
 
 /** a weapon lying on the ground from t0 to t1 */
@@ -144,6 +164,11 @@ export interface Round {
 
 export interface TeamInfo { name: string; score: number }
 
+/** a team's score from time `t` on (games without rounds: Quake team modes) */
+export interface ScoreChange { t: number; team: 2 | 3; score: number }
+/** a player's frags (the scoreboard value: suicides and team kills take one off) from time `t` on */
+export interface FragChange { t: number; player: number; frags: number }
+
 /** a team (clan) name taking a side from time `t`: at half time the names swap sides */
 export interface TeamNameChange { t: number; team: 2 | 3; name: string }
 
@@ -159,12 +184,18 @@ export interface Replay {
   teams: Record<2 | 3, TeamInfo>;
   /** when each side got its team name, in time order */
   teamNames: TeamNameChange[];
+  /** team score changes in time order (round games also have them in `rounds`) */
+  scores: ScoreChange[];
+  /** scoreboard frags of players in time order, when the demo has a scoreboard (Quake games) */
+  frags: FragChange[];
   /** bounds of alive player positions */
   bounds: { min: Vec3; max: Vec3 };
   /** interned strings (weapons); index 0 is '' */
   strings: string[];
   /** thrown grenades with paths (empty when the engine layer does not track projectiles) */
   grenades: ReplayGrenade[];
+  /** weapon projectiles with paths (Quake games; empty when the engine does not track them) */
+  missiles: ReplayMissile[];
   /** weapons on the ground */
   items: ReplayItem[];
   /** index = player id: inventory changes in time order (empty when the demo has no inventory data) */
@@ -246,6 +277,8 @@ export class ReplayBuilder {
   private warnCount = new Map<string, number>();
   private readonly grenades: ReplayGrenade[] = [];
   private readonly openGrenades = new Map<string, { g: ReplayGrenade; pts: number[]; lx: number; ly: number; lz: number; lt: number }>();
+  private readonly missiles: ReplayMissile[] = [];
+  private readonly openMissiles = new Map<string, { m: ReplayMissile; pts: number[]; lt: number }>();
   private readonly items: ReplayItem[] = [];
   private readonly openItems = new Map<string, ReplayItem>();
   private readonly inv: InventoryChange[][] = [];
@@ -253,6 +286,11 @@ export class ReplayBuilder {
   t = 0;
   tick = 0;
   round = 0;
+  /**
+   * emit `teleport` events from the movement (Quake games: teleporters are part of the play); off for games that move
+   * live players at round restarts
+   */
+  detectTeleports = false;
 
   constructor(info: DemoInfo, opts: BuilderOptions = {}) {
     this.info = info;
@@ -335,6 +373,65 @@ export class ReplayBuilder {
     this.openGrenades.delete(key);
   }
 
+  /**
+   * position of a flying weapon projectile; `key` identifies the entity. Without an owner the nearest live player at the
+   * launch point (within 96 units) is taken.
+   */
+  missile(key: string, weapon: string, owner: number | undefined, x: number, y: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    let o = this.openMissiles.get(key);
+    if (o && o.m.weapon !== weapon) { this.missileGone(key); o = undefined; }
+    if (!o) {
+      const m: ReplayMissile = { weapon, owner: owner ?? this.nearestPlayer(x, y, z, 96), t0: this.t, t1: this.t, path: new Float32Array(0) };
+      o = { m, pts: [this.t, x, y, z], lt: this.t };
+      this.openMissiles.set(key, o);
+      this.missiles.push(m);
+      return;
+    }
+    const n = o.pts.length;
+    if (o.pts[n - 3] === x && o.pts[n - 2] === y && o.pts[n - 1] === z) return;
+    o.m.t1 = this.t;
+    if (this.t - o.lt < 1 / 32 && n > 4) { o.pts[n - 4] = this.t; o.pts[n - 3] = x; o.pts[n - 2] = y; o.pts[n - 1] = z; }
+    else { o.pts.push(this.t, x, y, z); o.lt = this.t; }
+  }
+
+  /** the projectile hit something (its entity is gone) */
+  missileGone(key: string): void {
+    const o = this.openMissiles.get(key);
+    if (!o) return;
+    o.m.path = Float32Array.from(o.pts);
+    this.openMissiles.delete(key);
+  }
+
+  /** keys of the projectiles in flight (engines close the ones missing from a full entity update) */
+  missileKeys(): string[] { return [...this.openMissiles.keys()]; }
+
+  /** the live player nearest to a point, within `max` units */
+  nearestPlayer(x: number, y: number, z: number, max: number): number | undefined {
+    let best: number | undefined, bd = max * max;
+    for (let i = 0; i < this.states.length; i++) {
+      const s = this.states[i]!;
+      if ((s.flags & (PF.Present | PF.Alive)) !== (PF.Present | PF.Alive)) continue;
+      const d = (s.x - x) ** 2 + (s.y - y) ** 2 + (s.z + 22 - z) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  /** a sound the game played (see the `sound` event) */
+  sound(name: string, pos: Vec3 | undefined, player?: number, volume?: number): void {
+    const e: ReplayEvent = { type: 'sound', t: this.t, tick: this.tick, name };
+    if (pos) e.pos = pos;
+    if (player !== undefined) e.player = player;
+    if (volume !== undefined && volume !== 1) e.volume = volume;
+    this.events.push(e);
+  }
+
+  /** the path of an instant-hit shot */
+  tracer(player: number | undefined, weapon: string, from: Vec3, to: Vec3): void {
+    this.events.push({ type: 'tracer', t: this.t, tick: this.tick, player, weapon, from, to });
+  }
+
   /** the effect of a grenade (a smoke cloud entity) ended: attach its window to the nearest grenade of the kind that landed there */
   grenadeEffect(kind: GrenadeKind, x: number, y: number, start: number, end: number): void {
     let best: ReplayGrenade | undefined, bd = 300;
@@ -409,7 +506,7 @@ export class ReplayBuilder {
     }
   }
 
-  private mv: { x: number; y: number; z: number; t: number; acc: number; air: number; zAir: number; jumped: boolean }[] = [];
+  private mv: { x: number; y: number; z: number; t: number; acc: number; air: number; zAir: number; jumped: boolean; moved: number }[] = [];
   private stepLog = new Grow((n) => new Float32Array(n), 4096);
   private stepN = 0;
   private stepAdd(t: number, id: number, kind: number): void {
@@ -422,8 +519,15 @@ export class ReplayBuilder {
       const s = this.states[i]!;
       let m = this.mv[i];
       const alive = (s.flags & (PF.Present | PF.Alive)) === (PF.Present | PF.Alive);
-      if (!m || !alive) { this.mv[i] = { x: s.x, y: s.y, z: s.z, t, acc: 0, air: -1, zAir: s.z, jumped: false }; continue; }
+      if (!m || !alive) { this.mv[i] = { x: s.x, y: s.y, z: s.z, t, acc: 0, air: -1, zAir: s.z, jumped: false, moved: -1 }; continue; }
       const dx = s.x - m.x, dy = s.y - m.y, d = Math.hypot(dx, dy), dt = t - m.t;
+      // a teleport: alive on both sides, moving the moment before, and far faster than anyone runs or flies (rocket jumps
+      // reach ~1500 u/s); a player out of sight for a while (not updated) is not one
+      const d3 = Math.hypot(dx, dy, s.z - m.z);
+      if (this.detectTeleports && d3 > 160 && m.moved >= 0 && t - m.moved < 0.2 && d3 / Math.max(t - m.moved, 1 / 77) > 4000) {
+        this.events.push({ type: 'teleport', t: this.t, tick: this.tick, player: i, from: [m.x, m.y, m.z], to: [s.x, s.y, s.z] });
+      }
+      if (d3 > 0) m.moved = t;
       const inAir = (s.flags & PF.Air) !== 0;
       if (d === 0 && s.z === m.z && inAir === m.air >= 0) { if (dt > 0.5) m.t = t; continue; }
       if (inAir && m.air < 0) {
@@ -530,7 +634,16 @@ export class ReplayBuilder {
     this.event({ type: 'round_end', t: this.t, tick: this.tick, round: r.num, winner, reason });
   }
 
-  private readonly scoreLog: { t: number; team: 2 | 3; score: number }[] = [];
+  private readonly scoreLog: ScoreChange[] = [];
+  private readonly fragLog: FragChange[] = [];
+  private readonly fragNow: number[] = [];
+
+  /** a player's scoreboard frags changed */
+  frags(id: number | undefined, frags: number): void {
+    if (id === undefined || this.fragNow[id] === frags) return;
+    this.fragNow[id] = frags;
+    this.fragLog.push({ t: this.t, player: id, frags });
+  }
 
   /** team score update (the score after a round is taken at the round end, see finish) */
   score(team: 2 | 3, score: number, name?: string): void {
@@ -581,13 +694,49 @@ export class ReplayBuilder {
     }
   }
 
+  /**
+   * teleports: several players moved at once are a match start or a reset, not teleporters; missiles without an owner
+   * get the player whose shot of the same weapon fired them
+   */
+  private finishTeleports(): void {
+    const ev = this.events, drop = new Set<ReplayEvent>();
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i]!;
+      if (e.type !== 'teleport') continue;
+      const who = new Set<number>();
+      const group: ReplayEvent[] = [];
+      for (let j = i; j < ev.length && ev[j]!.t - e.t < 0.25; j++) { const f = ev[j]!; if (f.type === 'teleport') { who.add(f.player); group.push(f); } }
+      if (who.size >= 3) for (const g of group) drop.add(g);
+    }
+    if (drop.size) { const kept = ev.filter((e) => !drop.has(e)); ev.length = 0; ev.push(...kept); }
+    const shots = ev.filter((e): e is Extract<ReplayEvent, { type: 'shot' }> => e.type === 'shot' && !!e.pos && e.player !== undefined);
+    if (!shots.length) return;
+    const fam = (w: string): string => (w.includes('nail') ? 'nail' : w);
+    let k = 0;
+    for (const m of [...this.missiles].sort((a, b) => a.t0 - b.t0)) {
+      if (m.owner !== undefined || m.path.length < 4) continue;
+      while (k < shots.length && shots[k]!.t < m.t0 - 0.2) k++;
+      const x = m.path[1]!, y = m.path[2]!;
+      let best: number | undefined, bd = 400;
+      for (let j = k; j < shots.length && shots[j]!.t <= m.t0 + 0.05; j++) {
+        const sh = shots[j]!;
+        if (fam(sh.weapon) !== fam(m.weapon)) continue;
+        const d = Math.hypot(sh.pos![0] - x, sh.pos![1] - y);
+        if (d < bd) { bd = d; best = sh.player; }
+      }
+      if (best !== undefined) m.owner = best;
+    }
+  }
+
   finish(duration?: number): Replay {
     this.sample(); // last state
     const n = this.frameCount;
     for (const p of this.players) p.team = this.states[p.id]!.team || p.team;
     if (duration !== undefined && duration > 0 && !(this.info.duration > 0)) this.info.duration = duration;
     if (!(this.info.duration > 0)) this.info.duration = this.t;
+    for (const k of [...this.openMissiles.keys()]) this.missileGone(k);
     this.events.sort((a, b) => a.t - b.t);
+    this.finishTeleports();
     this.finishRounds();
     for (const k of [...this.openGrenades.keys()]) this.projectileGone(k);
     for (const it of this.openItems.values()) it.t1 = this.t;
@@ -608,9 +757,12 @@ export class ReplayBuilder {
       rounds: this.rounds,
       teams: this.teams,
       teamNames: this.nameLog,
+      scores: this.scoreLog,
+      frags: this.fragLog,
       bounds,
       strings: this.strings,
       grenades,
+      missiles: this.missiles.filter((m) => m.path.length >= 8),
       items,
       inventory,
       steps: sortTriples(this.stepLog.final(this.stepN)),
@@ -642,8 +794,8 @@ export function inventoryAt(rep: Replay, id: number, t: number): string[] | null
   return r < 0 ? [] : list[r]!.items;
 }
 
-/** position of a grenade at time t on its path (null outside the flight) */
-export function grenadeAt(g: ReplayGrenade, t: number): Vec3 | null {
+/** position of a grenade (or a missile: same path layout) at time t on its path (null outside the flight) */
+export function grenadeAt(g: Pick<ReplayGrenade, 'path'>, t: number): Vec3 | null {
   const p = g.path, n = p.length / 4;
   if (!n || t < p[0]!) return null;
   if (t >= p[(n - 1) * 4]!) return [p[(n - 1) * 4 + 1]!, p[(n - 1) * 4 + 2]!, p[(n - 1) * 4 + 3]!];

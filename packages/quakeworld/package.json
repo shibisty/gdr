@@ -1,0 +1,68 @@
+{
+  "name": "@gdrjs/quakeworld",
+  "version": "0.2.0",
+  "description": "gdr: QuakeWorld demos (.mvd, .qwd): mvdsv / KTX multi-view demos and client demos",
+  "keywords": [
+    "gdr",
+    "demo",
+    "dem",
+    "replay",
+    "parser",
+    "counter-strike",
+    "cs2",
+    "csgo",
+    "goldsrc",
+    "source-engine",
+    "hltv",
+    "gotv",
+    "quakeworld",
+    "qw",
+    "mvd",
+    "qwd",
+    "ktx",
+    "mvdsv"
+  ],
+  "license": "MIT",
+  "author": "Alexander Shibisty",
+  "homepage": "https://github.com/shibisty/gdr/tree/main/packages/quakeworld#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibisty/gdr.git",
+    "directory": "packages/quakeworld"
+  },
+  "bugs": {
+    "url": "https://github.com/shibisty/gdr/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "exports": {
+    ".": {
+      "gdr-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs"
+  },
+  "dependencies": {
+    "@gdrjs/core": "^0.2.0"
+  },
+  "devDependencies": {
+    "@gdrjs/test-utils": "^0.2.0",
+    "@gdrjs/all": "^0.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
+import { deflateSync, deflateRawSync } from 'node:zlib';
 import {
-  BitReader, PF, STEP, ReplayBuilder, bunzip2, stepIndex, frameAt, grenadeAt, inventoryAt, lerpAngle, pbDecode, snappyDecompress, unpackDemo,
+  BitReader, PF, STEP, ReplayBuilder, bunzip2, inflateSync, stepIndex, frameAt, grenadeAt, inventoryAt, lerpAngle, pbDecode, snappyDecompress, unpackDemo,
   zipEntries, teamNameAt, bspMapCrc, mapCrcMatches, type DemoInfo,
 } from '@gdrjs/core';
 import { weaponName, itemDefName } from '@gdrjs/cstrike';
@@ -68,6 +69,19 @@ describe('snappy', () => {
     // "abcabcabcabcX": literal "abc" (tag 2<<2), copy-1 len 9 off 3, literal "X"
     const src = Uint8Array.from([13, 2 << 2, 97, 98, 99, 1 | ((9 - 4) << 2), 3, 0, 88]);
     expect(new TextDecoder().decode(snappyDecompress(src))).toBe('abcabcabcabcX');
+  });
+});
+
+describe('inflate', () => {
+  it('matches zlib for stored, fixed and dynamic blocks', () => {
+    const text = new TextEncoder().encode('cs 1312 "Player\\male/grunt"\n'.repeat(300) + 'x'.repeat(5000));
+    const rnd = Uint8Array.from({ length: 70000 }, (_, i) => (i * 2654435761) >>> 24);
+    for (const data of [text, rnd, new Uint8Array(0), new Uint8Array([1, 2, 3])]) {
+      for (const level of [0, 1, 9]) {
+        expect(inflateSync(deflateSync(data, { level }), true)).toEqual(data);
+        expect(inflateSync(deflateRawSync(data, { level }))).toEqual(data);
+      }
+    }
   });
 });
 

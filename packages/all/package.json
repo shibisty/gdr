@@ -64,6 +64,7 @@
     "@gdrjs/quake2": "^0.2.0",
     "@gdrjs/quake3": "^0.2.0",
     "@gdrjs/quakelive": "^0.2.0",
+    "@gdrjs/quakeworld": "^0.2.0",
     "@gdrjs/source1": "^0.2.0",
     "@gdrjs/source2": "^0.2.0"
   },

@@ -58,6 +58,11 @@ describe('real Quake demos', () => {
     const par = rep.players.find((p) => p.name === 'ParadoX')!;
     expect(par.kills).toBe(13);
     expect(kills.some((k) => k.type === 'kill' && k.killer === par.id && k.weapon === 'mjolnir')).toBe(true);
+    // sounds by sample name, shots from weapon sounds, projectiles, shotgun tracers, teleports
+    expect(rep.events.some((e) => e.type === 'sound' && e.name.startsWith('misc/r_tele'))).toBe(true);
+    expect(rep.missiles.some((m) => m.weapon === 'rocket_launcher')).toBe(true);
+    expect(rep.events.some((e) => e.type === 'tracer' && e.weapon === 'shotgun')).toBe(true);
+    expect(rep.events.some((e) => e.type === 'teleport')).toBe(true);
   });
   it('capture the flag: teams by colour, flag events', () => {
     const data = readSample('quake/q1-rogue-demo3.dem');

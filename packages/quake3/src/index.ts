@@ -14,7 +14,7 @@
  */
 
 import type { DemoEngine } from '@gdrjs/core';
-import { createIdTech3Engine, type IdTech3Game } from '@gdrjs/idtech3';
+import { createIdTech3Engine, Q3_ITEMS, Q3_EVENTS, type IdTech3Game } from '@gdrjs/idtech3';
 
 const BASE_MODS = [
   'unknown', 'shotgun', 'gauntlet', 'machinegun', 'grenade_launcher', 'grenade_launcher', 'rocket_launcher', 'rocket_launcher',
@@ -25,7 +25,9 @@ const WEAPONS = ['', 'gauntlet', 'machinegun', 'shotgun', 'grenade_launcher', 'r
 
 const common = {
   cs: { players: 544, scores1: 6, scores2: 7, levelStartTime: 21 },
-  ev: { obituary: 60, fireWeapon: 23, itemPickup: 19 },
+  ev: { ...Q3_EVENTS, obituary: 60, fireWeapon: 23, itemPickup: 19 },
+  csSounds: 288,
+  items: Q3_ITEMS,
   teamGame: (gt: number) => gt >= 3,
 };
 

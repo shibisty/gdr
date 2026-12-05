@@ -22,6 +22,7 @@ import { Q3Msg } from './msg';
 
 export { IdTech3Parser, SVC, ET, parseInfoString, stripColors, baseInfo, type IdTech3Game, type State } from './parser';
 export { Q3Msg } from './msg';
+export { Q3_EVENTS, QL_EVENTS, Q3_ITEMS, QL_ITEMS, FIRE_SOUND, IMPACT_SOUND, EVENT_SOUND, itemName, type EvKind } from './sounds';
 export { fieldsFor, ENTITY_Q3, ENTITY_QL73, ENTITY_QL90, ENTITY_QL91, PLAYER_Q3, PLAYER_QL90, PLAYER_QL91, type NetField } from './fields';
 export { HUFF_CODES } from './huffman';
 
